@@ -4,10 +4,12 @@
 #include "nx_arm64enc.h"
 #include "nx_x86dec.h"
 
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #define T0 25
@@ -768,6 +770,198 @@ static int translate_fn_arm64(aot_module_t *m, const uint8_t *code, uint64_t add
     m->st.arm_bytes += (int64_t)(A(m) - mark_code);
     free(ins); free(iaddr);
     return 0;
+}
+
+
+/* ================================================================ PRECOMPILE */
+static uint32_t fnv1a(const void *p, size_t n) {
+    const uint8_t *b = (const uint8_t *)p;
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++) { h ^= b[i]; h *= 16777619u; }
+    return h;
+}
+
+static int read_all(const char *path, uint8_t **out, size_t *out_len) {
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) return -1;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || st.st_size <= 0 || st.st_size > 256 * 1024 * 1024) {
+        close(fd);
+        return -1;
+    }
+    uint8_t *buf = (uint8_t *)malloc((size_t)st.st_size);
+    if (!buf) { close(fd); return -1; }
+    size_t got = 0;
+    while (got < (size_t)st.st_size) {
+        ssize_t r = read(fd, buf + got, (size_t)st.st_size - got);
+        if (r <= 0) break;
+        got += (size_t)r;
+    }
+    close(fd);
+    if (got == 0) { free(buf); return -1; }
+    *out = buf;
+    *out_len = got;
+    return 0;
+}
+
+/* PE: найти исполняемую секцию → (raw_off, size, rva) */
+static int pe_text(const uint8_t *b, size_t n, size_t *off, size_t *sz, uint32_t *rva) {
+    if (n < 0x40 || b[0] != 'M' || b[1] != 'Z') return -1;
+    uint32_t lfanew = *(const uint32_t *)(b + 0x3C);
+    if ((size_t)lfanew + 24 >= n || *(const uint32_t *)(b + lfanew) != 0x00004550u)
+        return -1;
+    uint16_t nsec = *(const uint16_t *)(b + lfanew + 6);
+    uint16_t optsz = *(const uint16_t *)(b + lfanew + 20);
+    size_t secoff = (size_t)lfanew + 24 + optsz;
+    int found = 0;
+    size_t best_off = 0, best_sz = 0;
+    uint32_t best_rva = 0;
+    for (int i = 0; i < nsec; i++) {
+        size_t so = secoff + (size_t)i * 40;
+        if (so + 40 > n) break;
+        uint32_t vsz = *(const uint32_t *)(b + so + 8);
+        uint32_t va  = *(const uint32_t *)(b + so + 12);
+        uint32_t rsz = *(const uint32_t *)(b + so + 16);
+        uint32_t ro  = *(const uint32_t *)(b + so + 20);
+        uint32_t chr = *(const uint32_t *)(b + so + 36);
+        int exec = (chr & 0x20000000u) != 0;
+        int is_text = memcmp(b + so, ".text", 5) == 0;
+        if ((exec || is_text) && rsz && (size_t)ro + rsz <= n) {
+            if (!found || is_text) {
+                best_off = ro; best_sz = rsz; best_rva = va;
+                found = 1;
+                if (is_text) break;
+            }
+            (void)vsz;
+        }
+    }
+    if (!found) return -1;
+    *off = best_off; *sz = best_sz; *rva = best_rva;
+    return 0;
+}
+
+/* ELF64: найти SHT_PROGBITS+SHF_EXECINSTR секцию → (off, size, addr) */
+static int elf_text(const uint8_t *b, size_t n, size_t *off, size_t *sz, uint64_t *addr) {
+    if (n < 64 || b[0] != 0x7F || b[1] != 'E' || b[2] != 'L' || b[3] != 'F') return -1;
+    if (b[4] != 2 || b[5] != 1) return -1;                 /* ELF64 LE */
+    uint64_t shoff = *(const uint64_t *)(b + 40);
+    uint16_t shentsz = *(const uint16_t *)(b + 58);
+    uint16_t shnum = *(const uint16_t *)(b + 60);
+    uint16_t shstrndx = *(const uint16_t *)(b + 62);
+    if (!shoff || !shnum || (size_t)shoff + (size_t)shnum * shentsz > n) return -1;
+    const uint8_t *shstr = b + shoff + (size_t)shstrndx * shentsz;
+    uint64_t stroff = *(const uint64_t *)(shstr + 24);
+    size_t strsz = (size_t)*(const uint64_t *)(shstr + 32);
+    if (stroff + strsz > n) return -1;
+    int found = 0;
+    size_t best_off = 0, best_sz = 0;
+    uint64_t best_addr = 0;
+    for (int i = 0; i < shnum; i++) {
+        const uint8_t *sh = b + shoff + (size_t)i * shentsz;
+        uint32_t name = *(const uint32_t *)sh;
+        uint32_t type = *(const uint32_t *)(sh + 4);
+        uint64_t flags = *(const uint64_t *)(sh + 8);
+        uint64_t soff = *(const uint64_t *)(sh + 24);
+        uint64_t ssize = *(const uint64_t *)(sh + 32);
+        if (type != 1 || !(flags & 4)) continue;          /* PROGBITS + EXEC */
+        if (!ssize || soff + ssize > n) continue;
+        const char *nm = (const char *)(b + stroff + name);
+        int is_text = (stroff + name < stroff + strsz && strcmp(nm, ".text") == 0);
+        if (!found || is_text) {
+            best_off = (size_t)soff; best_sz = (size_t)ssize; best_addr = *(const uint64_t *)(sh + 16);
+            found = 1;
+            if (is_text) break;
+        }
+    }
+    if (!found) return -1;
+    *off = best_off; *sz = best_sz; *addr = best_addr;
+    return 0;
+}
+
+/* обход кода: пропуск padding, границы функций — по RET */
+static int translate_region(aot_module_t *m, const uint8_t *code, size_t len,
+                           uint64_t base, aot_stats_t *st) {
+    size_t pos = 0;
+    while (pos < len) {
+        /* padding: int3 / nop / длинные nop 0F 1F… */
+        if (code[pos] == 0x00 || code[pos] == 0x90 || code[pos] == 0xCC) { pos++; continue; }
+        if (code[pos] == 0x66 && pos + 1 < len && code[pos + 1] == 0x90) { pos += 2; continue; }
+        if (code[pos] == 0x0F && pos + 1 < len && code[pos + 1] == 0x1F) {
+            x86_insn_t in;
+            if (x86_decode(code + pos, (int)(len - pos), base + pos, &in) == 0 && in.valid) {
+                pos += (size_t)in.len;
+                continue;
+            }
+        }
+        /* функция: декодируем до RET (с потолком — защита от мусора) */
+        size_t start = pos, p = pos;
+        int done = 0;
+        while (p < len && p - start < 65536) {
+            x86_insn_t in;
+            if (x86_decode(code + p, (int)(len - p), base + p, &in) != 0 || !in.valid ||
+                in.len <= 0)
+                break;
+            p += (size_t)in.len;
+            if (in.iclass == XICLASS_RET) { done = 1; break; }
+        }
+        if (!done) break;                    /* хвост не разобрался — стоп */
+        size_t flen = p - start;
+        if (aot_translate_fn(m, code + start, base + start, (uint64_t)flen) == 0) {
+            if (st) { st->translated++; st->x86_bytes += (int64_t)flen; }
+        } else {
+            if (st) st->unsupported++;
+        }
+        pos = p;
+    }
+    return 0;
+}
+
+int ncx_aot_precompile(const char *path, const char *cache_dir, aot_stats_t *out) {
+    if (!path) return -1;
+    aot_stats_t local;
+    if (!out) out = &local;
+    memset(out, 0, sizeof(*out));
+    out->target64 = 1;
+
+    uint8_t *buf = NULL;
+    size_t n = 0;
+    if (read_all(path, &buf, &n) != 0) return -1;
+
+    size_t off = 0, sz = 0;
+    uint64_t base = 0;
+    int kind = 0; /* 1=PE 2=ELF 3=raw */
+    uint32_t rva32 = 0;
+    if (pe_text(buf, n, &off, &sz, &rva32) == 0) {
+        kind = 1;
+        base = rva32;
+    } else if (elf_text(buf, n, &off, &sz, &base) == 0) {
+        kind = 2;
+    } else {
+        /* загрузочный сектор / сырой образ: первый трек целиком (≤8 КиБ) */
+        kind = 3;
+        off = 0;
+        sz = n < 8192 ? n : 8192;
+        base = 0;
+    }
+    if (off + sz > n) { free(buf); return -1; }
+
+    aot_module_t *m = aot_module_create(1, "prep");
+    if (!m) { free(buf); return -1; }
+    translate_region(m, buf + off, sz, base, out);
+    aot_module_finalize(m);
+
+    int rc = 0;
+    if (out->translated > 0 && cache_dir) {
+        char cpath[1024];
+        uint32_t h = fnv1a(buf + off, sz);
+        snprintf(cpath, sizeof(cpath), "%s/%08x.aot", cache_dir, h);
+        rc = aot_module_save(m, cpath);
+    }
+    aot_module_stats(m, out);
+    aot_module_destroy(m);
+    free(buf);
+    (void)kind;
+    return rc;
 }
 
 /* ================================================================ API */

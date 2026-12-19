@@ -1,6 +1,7 @@
 /* nx_engine.c — оркестратор: выбор режима, prepare, launch, статус, снапшоты. */
 #define _GNU_SOURCE
 #include "ncx.h"
+#include "nx_aot.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -316,6 +317,26 @@ int ncx_prepare(int kind, const char *src, const char *opts_json) {
             snprintf(E.last_error, sizeof(E.last_error), "не удалось скопировать .exe");
             ncx_progress(NCX_STAGE_ERROR, 0, E.last_error);
             goto fail;
+        }
+        /* AOT-Recompiler: один раз на prep-экране переводим .text PE → ARM64,
+         * кэш лежит на диске (engine/aot/<hash>.aot), рантайм берёт готовое. */
+        {
+            char aotdir[700];
+            snprintf(aotdir, sizeof(aotdir), "%s/engine/aot", ncx_data_dir());
+            ncx_mkdirs(aotdir);
+            ncx_progress(NCX_STAGE_AOT, 30, "AOT: анализ PE .text");
+            aot_stats_t st;
+            if (ncx_aot_precompile(dst, aotdir, &st) == 0 && st.translated > 0) {
+                char msg[160];
+                snprintf(msg, sizeof(msg),
+                         "AOT: %d фн → ARM64 (%lld→%lld Б), кэш %s",
+                         st.translated, (long long)st.x86_bytes,
+                         (long long)st.arm_bytes, aotdir);
+                ncx_progress(NCX_STAGE_AOT, 100, msg);
+            } else {
+                ncx_progress(NCX_STAGE_AOT, 100,
+                             "AOT: секции не найдены — продолжаем на TCG");
+            }
         }
         char ej[4096];
         snprintf(ej, sizeof(ej),

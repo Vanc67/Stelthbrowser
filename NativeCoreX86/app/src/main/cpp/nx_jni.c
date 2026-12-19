@@ -5,6 +5,7 @@
 #include <stdlib.h>
 
 #include "ncx.h"
+#include "nx_aot.h"
 
 static JavaVM *g_jvm = NULL;
 static jobject g_progress = NULL;       /* GlobalRef ProgressHandler */
@@ -176,6 +177,25 @@ Java_com_nativecorex86_NativeBridge_nativeFbInfo(JNIEnv *env, jclass cls) {
     if (!m) { out[0] = 0; return (*env)->NewStringUTF(env, out); }
     snprintf(out, sizeof(out), "{\"w\":%u,\"h\":%u,\"format\":\"rgb565\",\"frame\":%u}",
              m->w, m->h, m->frame_id);
+    return (*env)->NewStringUTF(env, out);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_nativecorex86_NativeBridge_nativeAotPrecompile(JNIEnv *env, jclass cls, jstring jpath) {
+    (void)cls;
+    char path[1024];
+    JSTR(env, jpath, path, sizeof(path));
+    char aotdir[1100];
+    snprintf(aotdir, sizeof(aotdir), "%s/engine/aot", ncx_data_dir());
+    ncx_mkdirs(aotdir);
+    aot_stats_t st;
+    int rc = ncx_aot_precompile(path, aotdir, &st);
+    char out[320];
+    snprintf(out, sizeof(out),
+             "{\"ok\":%s,\"translated\":%d,\"unsupported\":%d,"
+             "\"x86_bytes\":%lld,\"arm_bytes\":%lld,\"cache\":\"%s\"}",
+             rc == 0 ? "true" : "false", st.translated, st.unsupported,
+             (long long)st.x86_bytes, (long long)st.arm_bytes, aotdir);
     return (*env)->NewStringUTF(env, out);
 }
 

@@ -38,6 +38,7 @@ object NativeBridge {
     const val STAGE_CONFIG = 4
     const val STAGE_DONE = 5
     const val STAGE_ERROR = 6
+    const val STAGE_AOT = 7
 
     /** Колбэк прогресса Auto-Magic подготовки (вызывается из нативного кода). */
     interface ProgressHandler {
@@ -88,4 +89,7 @@ object NativeBridge {
      * Возвращает frame_id (>=0) или -1, если буфера ещё нет.
      */
     external fun nativeFbRender(out: IntArray): Int
+
+    /** AOT-рекомпиляция файла (PE/ELF/сектор): статистика в JSON. */
+    external fun nativeAotPrecompile(path: String): String
 }

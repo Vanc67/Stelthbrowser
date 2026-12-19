@@ -60,7 +60,9 @@ if [ "${SKIP_TESTS:-0}" != "1" ]; then
     "$CPP"/nx_render.c "$CPP"/nx_img.c "$CPP"/nx_iso.c "$CPP"/nx_squash.c \
     "$CPP"/nx_ext4.c "$CPP"/nx_qcow.c "$CPP"/nx_qmp.c "$CPP"/nx_exec.c \
     "$CPP"/nx_container.c "$CPP"/nx_vm.c "$CPP"/nx_engine.c \
-    "$CPP"/third_party/miniz/*.c -lpthread
+    "$CPP"/nx_x86dec.c "$CPP"/nx_arm64enc.c "$CPP"/nx_arm32enc.c \
+    "$CPP"/nx_aot.c "$CPP"/nx_hooks.c "$CPP"/nx_gles.c \
+    "$CPP"/third_party/miniz/*.c -lpthread -ldl
   "$NCX/app/build/tests/test_ncx" || die "юнит-тесты провалены"
 fi
 
@@ -89,6 +91,7 @@ NCX_SRCS=(
   nx_common.c nx_diag.c nx_cpu.c nx_lowmem.c nx_render.c nx_img.c nx_iso.c
   nx_squash.c nx_ext4.c nx_qcow.c nx_qmp.c nx_exec.c nx_container.c nx_vm.c
   nx_engine.c nx_jni.c
+  nx_x86dec.c nx_arm64enc.c nx_arm32enc.c nx_aot.c nx_hooks.c nx_gles.c
   third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c
   third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c
 )

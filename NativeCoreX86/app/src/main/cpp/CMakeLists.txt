@@ -20,6 +20,12 @@ set(NCX_SRC
     nx_vm.c
     nx_engine.c
     nx_jni.c
+    nx_x86dec.c
+    nx_arm64enc.c
+    nx_arm32enc.c
+    nx_aot.c
+    nx_hooks.c
+    nx_gles.c
     third_party/miniz/miniz.c
     third_party/miniz/miniz_tdef.c
     third_party/miniz/miniz_tinfl.c

@@ -51,6 +51,13 @@ const uint8_t *aot_module_code_ptr(aot_module_t *m, int *nbytes);
 /* ARM-смещение входа (относительно базы модуля) либо 0 */
 uint64_t aot_module_entry_off(aot_module_t *m, uint64_t x86_addr);
 
+/* ——— Преп-компиляция файла образа (PE/ELF/загрузочный сектор) ——— */
+/* Анализирует контейнер (MZ→PE32/PE32+, \x7fELF→ELF64, иначе — сырые
+ * байты/загрузочный сектор), находит исполняемые секции (.text), переводит
+ * функции (границы — по RET, пропуская padding) и сохраняет модуль в
+ * cache_dir/<hash>.aot. out — статистика (можно NULL). 0 — ок. */
+int ncx_aot_precompile(const char *path, const char *cache_dir, aot_stats_t *out);
+
 /* ——— Хук-диспетчер (общий с nx_hooks.c) ——— */
 /* hook_id: 0x8000|номер = внешний вызов (libc/Win32), 0x4000|nr = linux syscall.
  * regs — 16 x86-регистров в порядке {rax,rcx,rdx,rbx,rsp,rbp,rsi,rdi,r8..r15}

@@ -50,7 +50,8 @@ enum ncx_stage {
     NCX_STAGE_DRIVERS = 3,
     NCX_STAGE_CONFIG = 4,
     NCX_STAGE_DONE = 5,
-    NCX_STAGE_ERROR = 6
+    NCX_STAGE_ERROR = 6,
+    NCX_STAGE_AOT = 7
 };
 
 /* ═════════════ nx_common.c ═════════════ */

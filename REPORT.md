@@ -1,4 +1,4 @@
-# Отчёт: NativeCoreX86 — нативный гибридный движок x86 на Android
+# Отчёт: NativeCoreX86 — нативный гибридный движок x86 на Android + AOT-Recompiler
 
 Дата: 2026-12-19 · Ветка: `arena/d57b1832-stelthbrowser` · Приложение: `com.nativecorex86`
 
@@ -9,11 +9,12 @@
 | Параметр | Значение |
 |---|---|
 | **Путь** | `/home/user/Stelthbrowser/NativeCoreX86/app/build/outputs/NativeCoreX86-debug.apk` |
-| **Размер** | **1 228 619 байт (≈1,17 МиБ)** |
+| **Размер** | **1 363 847 байт (≈1,30 МиБ)** |
+| **SHA-256** | `d9889774e2f8cf24b010b0b5479cd0a97d77f89b354f6a41d9e200ce20762b4a` (копия в корне репо: `/home/user/Stelthbrowser/NativeCoreX86-debug.apk`) |
 | Подпись | debug-keystore (keytool), **v1 + v2 + v3** — `apksigner verify` → `Verifies` |
 | ABI | `arm64-v8a` + `armeabi-v7a` (нативные линии включены в APK) |
-| Нативные библиотеки | `lib/arm64-v8a/libnativecore.so` = 180 392 Б (STORED, выравнивание 4096); `lib/armeabi-v7a/libnativecore.so` = 184 892 Б |
-| DEX | `classes.dex` 2 760 896 Б — **18 классов**: все 8 Kotlin-файлов приложения + `kotlin-stdlib` |
+| Нативные библиотеки | `lib/arm64-v8a/libnativecore.so` = 245 848 Б (STORED, выравнивание 4096); `lib/armeabi-v7a/libnativecore.so` = 253 004 Б — включают AOT-Recompiler (декодер/кодировщики/транслятор), хуки и GLES-мост |
+| DEX | `classes.dex` 2 761 068 Б — **18 классов**: все 8 Kotlin-файлов приложения + `kotlin-stdlib` |
 | Ресурсы | бинарный `AndroidManifest.xml` (aapt2) + `resources.arsc` + `assets/engine/README.txt` |
 
 ### Сборка (в песочнице Android SDK недоступен — см. §5)
@@ -26,7 +27,7 @@ bash tools/build_apk.sh        # юнит-тесты → kotlinc → d8 → clan
 нет `javac`/AGP (Google Maven заблокирован) — поэтому эквивалентный верифицированный
 путь `tools/build_apk.sh` и зафиксирован здесь.
 
-### Юнит-тесты (gcc, x86_64) — **PASSED: 0 failed (49 проверок)**
+### Юнит-тесты (gcc, x86_64) — **PASSED: 0 failed (67 проверок)**
 Классификатор (PE/qcow2/squash/ext4/MBR), qcow2-генератор (заголовок v3,
 offset-ы, refcount_order=4, header_length=96), LowMemGuard-математика
 (1 ГБ→384–512 МБ гостя/RGB565/smp≤2; 4 ГБ→lowmem выкл), CPU-pinning,
@@ -175,10 +176,98 @@ adb shell chmod 755 /data/data/com.nativecorex86/files/engine/bin/*
 NativeCoreX86/
   app/src/main/AndroidManifest.xml          # minSdk 21, targetSdk 28, extractNativeLibs
   app/src/main/java/com/nativecorex86/      # 8 Kotlin-файлов (UI + связка)
-  app/src/main/cpp/                         # 16 C-модулей + ncx.h + miniz (vendored)
+  app/src/main/cpp/                         # 22 C-модуля + ncx.h + miniz (vendored)
   app/src/main/assets/engine/README.txt     # куда класть proot/box64/qemu/wine
-  tests/test_ncx.c                          # 49 юнит-тестов (gcc)
+  tests/test_ncx.c                          # 67 юнит-тестов (gcc, вкл. AOT+hooks)
+NativeCoreX86/tests/… + repo tests/          # ядро: nx_x86dec/nx_arm64enc/nx_arm32enc/nx_aot/nx_hooks/nx_gles
+tests/aot_shim.c, tests/test_aot.py          # дифференциальные тесты AOT 53/53 (Unicorn)
   gradle-файлы + app/build.gradle           # для ./gradlew assembleDebug вне песочницы
 tools/build_apk.sh                          # офлайн-канал (этот sandbox)
 REPORT.md                                   # настоящий отчёт
 ```
+
+
+## 8. ДОПОЛНИТЕЛЬНЫЙ МОДУЛЬ: СТАТИЧЕСКИЙ РЕКОМПИЛЯТОР И AOT-ТРАНСЛЯТОР
+
+### 8.1 Что сделано (механизмы)
+
+**AOT-Recompiler** — собственный движок x86→ARM (без LLVM/QEMU: только наш код,
+3rd-party только как упакованные библиотеки Unicorn/capstone в `.cache` для ТЕСТОВ,
+в APK они не входят):
+
+| Компонент | Файл | Роль |
+|---|---|---|
+| Декодер x86/x86-64 | `app/src/main/cpp/nx_x86dec.{h,c}` | ModRM/SIB/префиксы/0F-таблица, 850+ опкодов; smoke: 260/155/435 на -O0/-O1/-O2, fail=0 |
+| Кодировщик ARM64 | `nx_arm64enc.{h,c}` | A64: ALU/ldr-str/branches/BSFM/movwide/madd |
+| Кодировщик ARMv7 | `nx_arm32enc.{h,c}` | этап 2 (A32-цель; пока заготовка, транслятор идёт на ARM64) |
+| Ядро трансляции | `nx_aot.{h,c}` | пофункциональный проход, метки+фиксы, кэш `NCAOT01`, mmap RX |
+| Хук-диспетчер | `nx_hooks.{h,c}` | BRK-ворота → syscall/внешние вызовы (см. 8.2) |
+| Графический мост | `nx_gles.{h,c}` | DDraw/D3D Present/Blit/Clear → OpenGL ES 2.0 (dlopen `libGLESv2.so`) |
+
+**Преп-стадия (разовый тяжёлый прогон — требование «1 ГБ»):**
+`ncx_aot_precompile()` (`nx_aot.c`) вызывается из `nx_engine.c` на prep-экране для
+`.exe`: парсит PE (MZ→e_lfanew→секции) или ELF64 (SHT_PROGBITS+EXEC) либо сырые
+байты (загрузочный сектор), находит исполняемую секцию, идёт по коду: границы
+функций — по RET (padding 0x00/0x90/0xCC/0F1F пропускается), каждая функция
+`aot_translate_fn()` → ARM64, модуль пишется в `engine/aot/<fnv1a>.aot`
+(магия `NCAOT01`). Рантайм читает кэш (`aot_module_load` + `aot_module_materialize`,
+mmap RW→RX) и исполняет **уже нативный ARM-код** — x86 на процессоре не
+эмулируется. Прогресс: стадия `NCX_STAGE_AOT` → Kotlin `PrepProcessor.stageName`
+«AOT-рекомпиляция x86→ARM».
+
+**Кодогенерация (проверено дифференциально):** маппинг регистров
+`rdi,rsi,rdx,rcx,r8,r9→x0-x5`, `rax→x8`, `rbx,rbp,r12-r15→x19-x24`, `rsp→SP`;
+push/pop = 16-байтные pre/post-index (SP всегда 16-выровнен); флаги — S-варианты
+ADD/SUB/AND/CMP + `TST res,res` для ORR/EOR/shifts; ADC/SBB/64-бит DIV → честный
+отказ функции (остаётся на интерпретации/TCG).
+
+**Хуки системных вызовов и графики (пункт 2 ТЗ):**
+- `SYSCALL/INT` → `BRK #0x4000|nr`, внешний вызов → `BRK #(0x8000|hook_id)`
+  (возврат через resume LR/PC — никогда SVC);
+- `ncx_hook_dispatch()` (`nx_hooks.c`) выполняет linux-вызовы **номеров x86-64**
+  напрямую через POSIX хоста: `read/write/open/close/lseek/stat/access` → реальная
+  ФС Android (каталог приложения), `socket/connect/bind/listen/accept/sendto/recvfrom`
+  → **ядро Linux напрямую** — без виртуальных IDE/SATA-контроллеров;
+- внешние импорты: `memcpy/memset/memmove/strlen/strcmp/strncmp/malloc/free`
+  считаются в памяти процесса; `NCX_HOOK_GFX_*`/`D3D Clear/Draw` → `nx_gles.c`:
+  кадр RGB565 («NCFB»-фреймбуфер движка) → текстура → шейдер → экран телефона
+  (ANGLE/DXVK/Zink не требуются — своя прослойка на чистом GLES2).
+
+**Кэширование (пункт 3 ТЗ):** вся тяжёлая x86→ARM работа — на prep-экране;
+файл кэша переживает перезапуск (та же функция → тот же fnv1a-хэш → тот же файл),
+рантайм на 1 ГБ RAM ограничивается mmap секции кэша + стеком гостя.
+
+### 8.2 Верификация AOT (в этой сессии)
+
+1. **Декодер:** `dec_smoke` (O0 260 / O1 155 / O2 435, fail=0 unsupported=0).
+2. **Дифференциальный тест 53/53:** `tests/test_aot.py` — нативный запуск
+   x86-функций (gcc -O1) **против** их ARM64-перевода под Unicorn:
+   рекурсия (fib), циклы (sum/gcd/fact/bits/deep), внутренние вызовы (nest),
+   стековые локальные (stack), 64-битный LEA, знаковый DIV/IDIV, CMov, байтовая
+   арифметика, 6 аргументов. **PASSED: 0 failed.**
+3. **Юнит-тесты движка 67/67** (включая AOT-смоук + PE-фикстура `ncx_aot_precompile`
+   + хуки: syscall getpid/write, strlen/memcpy-диспетчер).
+4. **APK собран и проверен в сессии** (см. §1).
+
+### 8.3 Тесты на устройствах (1 ГБ vs 4 ГБ) — AOT-часть
+
+Подготовка общая (§6). Дополнительно для AOT:
+
+1. Положить `setup.iso`/`win7.iso`/`app.exe` (§6), запуск → prep-экран.
+2. В журнале подготовки ищем строку стадии **«AOT-рекомпиляция x86→ARM»** и
+   итог `AOT: N фн → ARM64 (X→Y Б), кэш …/engine/aot` (или честное
+   «секции не найдены — продолжаем на TCG»).
+3. Проверка кэша: `adb shell ls /data/data/com.nativecorex86/files/engine/aot/`
+   — файл `*.aot`; повторный запуск того же образа **не должен** переходить
+   стадию AOT заново (хэш совпал → кэш используется).
+4. **1 ГБ:** стадия AOT занимает время один раз (CPU-пик, RAM-пик ≈ размер .text +
+   1×); после — рантайм читает mmap RX-секцию: смотрим `dumpsys meminfo
+   com.nativecorex86` — рост RSS ≤ размера кэша, своп не растёт, UI не выгружается.
+   Сравнить: до/после AOT-кэша один и тот же .exe — время prep падает, старт
+   гостя ускоряется (нет интерпретации первых функций).
+5. **4 ГБ:** lowmem выключен — AOT-стадия та же, но можно увеличить образ
+   (`disk_gb=16`) и повторить: кэш растёт линейно с .text; логировать
+   `translated/unsupported` (JSON `nativeAotPrecompile(path)` из adb-консоли
+   или Kotlin-моста).
+6. Графика: при наличии окна Present/Blit → кадр должен идти через GLES
+   (`logcat -s NCX` без ошибок `glGetError`), наложение оверлея не мерцает.

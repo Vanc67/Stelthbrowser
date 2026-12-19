@@ -8,6 +8,7 @@
  */
 #define _GNU_SOURCE
 #include "../app/src/main/cpp/ncx.h"
+#include "../app/src/main/cpp/nx_aot.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -385,6 +386,97 @@ static void test_pressure(void) {
     CHECK(pr >= 0 && pr <= 100, "pressure 0..100");
 }
 
+/* ————— 9. AOT: трансляция мини-функции + precompile PE-фикстуры ————— */
+static void test_aot(void) {
+    printf("[aot]\n");
+    /* int f(int a){ return a+2; } — gcc O0: 89 f8; 83 c0 02; c3 */
+    static const uint8_t code[] = {0x89, 0xF8, 0x83, 0xC0, 0x02, 0xC3};
+    aot_module_t *m = aot_module_create(1, "t");
+    CHECK(m != NULL, "aot_module_create");
+    CHECK(aot_translate_fn(m, code, 0x1000, sizeof(code)) == 0, "translate a+2");
+    CHECK(aot_module_finalize(m) == 0, "finalize");
+    int n = 0;
+    const uint8_t *p = aot_module_code_ptr(m, &n);
+    CHECK(p != NULL && n >= 4, "code size >= 4");
+    CHECK(aot_module_entry_off(m, 0x1000) == 0, "entry off = 0");
+    /* ARM64: prologue-less тело начинается с mov w8, w0 (0x2A0003E8) */
+    uint32_t w0 = 0;
+    memcpy(&w0, p, 4);
+    CHECK(w0 == 0x2A000008u, "первый op = mov w8, w0 (orr w8,w0,w0)");
+    aot_stats_t st;
+    aot_module_stats(m, &st);
+    CHECK(st.translated == 1 && st.x86_bytes == (int64_t)sizeof(code), "stats");
+    aot_module_destroy(m);
+
+    /* PE-фикстура: MZ + PE + секция .text с той же функцией */
+    char pe[1024];
+    memset(pe, 0, sizeof(pe));
+    pe[0] = 'M'; pe[1] = 'Z';
+    put_le32((uint8_t *)pe + 0x3C, 0x80);
+    pe[0x80] = 'P'; pe[0x81] = 'E';
+    put_le16((uint8_t *)pe + 0x84, 0x8664);      /* Machine x86-64 */
+    put_le16((uint8_t *)pe + 0x86, 1);           /* NumberOfSections */
+    put_le16((uint8_t *)pe + 0x94, 0xF0);        /* SizeOfOptionalHeader */
+    put_le16((uint8_t *)pe + 0x98, 0x20000000 >> 16); /* Characteristics (мл. 16 — исправим ниже) */
+    /* Optional header @0x98: Magic PE32+ */
+    put_le16((uint8_t *)pe + 0x98, 0x20B);
+    /* секция @0x98+0xF0 = 0x188 */
+    size_t sec = 0x188;
+    memcpy(pe + sec, ".text", 5);
+    put_le32((uint8_t *)pe + sec + 8, 0x100);    /* VirtualSize */
+    put_le32((uint8_t *)pe + sec + 12, 0x1000);  /* VirtualAddress */
+    put_le32((uint8_t *)pe + sec + 16, 6);       /* SizeOfRawData */
+    put_le32((uint8_t *)pe + sec + 20, 0x200);   /* PointerToRawData */
+    put_le32((uint8_t *)pe + sec + 36, 0x20000000u); /* IMAGE_SCN_MEM_EXECUTE */
+    memcpy(pe + 0x200, code, sizeof(code));
+    char pef[300];
+    snprintf(pef, sizeof(pef), "%s/mini.exe", TMPDIR);
+    FILE *f = fopen(pef, "wb");
+    fwrite(pe, 1, 0x300, f);
+    fclose(f);
+    char cache[300];
+    snprintf(cache, sizeof(cache), "%s/aot", TMPDIR);
+    ncx_mkdirs(cache);
+    aot_stats_t pst;
+    CHECK(ncx_aot_precompile(pef, cache, &pst) == 0, "precompile PE");
+    CHECK(pst.translated == 1, "PE: 1 функция");
+    CHECK(pst.x86_bytes == 6, "PE: 6 байт .text");
+    unlink(pef);
+}
+
+/* ————— 10. hooks: имена, диспетчер syscall/вызовов ————— */
+static void test_hooks(void) {
+    printf("[hooks]\n");
+    ncx_hooks_init_default();
+    CHECK(ncx_hook_id_by_name("memcpy") == NCX_HOOK_MEMCPY, "id memcpy");
+    CHECK(ncx_hook_id_by_name("socket") == NCX_HOOK_SOCKET, "id socket");
+    CHECK(ncx_hook_id_by_name("no_such") == -1, "id unknown");
+    CHECK(strcmp(ncx_hook_name(NCX_HOOK_WRITE), "write") == 0, "name write");
+
+    uint64_t regs[16] = {0};
+    uint64_t ret = 0;
+    /* getpid-подобный: syscall getpid=39 → >0 */
+    CHECK(ncx_hook_dispatch(0x4000 | 39, regs, &ret) == 0 && ret > 0, "syscall getpid");
+    /* write(2) в stderr: rdi=2, rsi=ptr, rdx=len */
+    static const char msg[] = "hooks-write-test\n";
+    regs[7] = 2;
+    regs[6] = (uint64_t)(uintptr_t)msg;
+    regs[2] = sizeof(msg) - 1;
+    CHECK(ncx_hook_dispatch(0x4000 | 1, regs, &ret) == 0 && ret == sizeof(msg) - 1,
+          "syscall write(2)");
+    /* внешний вызов strlen */
+    regs[7] = (uint64_t)(uintptr_t)"hello";
+    CHECK(ncx_hook_dispatch(0x8000 | NCX_HOOK_STRLEN, regs, &ret) == 0 && ret == 5,
+          "hook strlen");
+    /* memcpy */
+    char dst[8];
+    regs[7] = (uint64_t)(uintptr_t)dst;
+    regs[6] = (uint64_t)(uintptr_t)"abc";
+    regs[2] = 4;
+    CHECK(ncx_hook_dispatch(0x8000 | NCX_HOOK_MEMCPY, regs, &ret) == 0 &&
+          memcmp(dst, "abc", 4) == 0, "hook memcpy");
+}
+
 int main(void) {
     snprintf(TMPDIR, sizeof(TMPDIR), "/tmp/ncxtest-%d", (int)getpid());
     ncx_mkdirs(TMPDIR);
@@ -398,6 +490,8 @@ int main(void) {
     test_iso();
     test_vhd();
     test_pressure();
+    test_aot();
+    test_hooks();
 
     printf("\n%s: %d failed\n", g_fail ? "FAILED" : "PASSED", g_fail);
     return g_fail ? 1 : 0;

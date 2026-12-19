@@ -144,6 +144,7 @@ object PrepProcessor {
         NativeBridge.STAGE_CONFIG -> "Конфигурация движка"
         NativeBridge.STAGE_DONE -> "Готово"
         NativeBridge.STAGE_ERROR -> "Ошибка"
+        NativeBridge.STAGE_AOT -> "AOT-рекомпиляция x86→ARM"
         else -> "Стадия $stage"
     }
 }

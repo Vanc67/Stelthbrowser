@@ -1,0 +1,55 @@
+// app/build.gradle — модуль приложения NativeCoreX86.
+// Нативная часть собирается CMakeLists.txt (cpp/) через externalNativeBuild.
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.nativecorex86'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.nativecorex86"
+        minSdk 21
+        targetSdk 28
+        versionCode 1
+        versionName "1.0-debug"
+
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+        externalNativeBuild {
+            cmake {
+                cppFlags '-O2 -fvisibility=hidden'
+                arguments '-DANDROID_PLATFORM=android-21'
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.22.1'
+        }
+    }
+
+    // Чистое приложение без AndroidX (программатические View в UiKit.kt)
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = '1.8'
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+    }
+
+    // Собранный движок (proot/box64/qemu) кладётся сюда перед релизом:
+    //   src/main/jniLibs/<abi>/*.so  (для *.so)
+    //   src/main/assets/engine/bin/* (для исполняемых файлов)
+}

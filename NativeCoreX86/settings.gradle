@@ -1,0 +1,17 @@
+// settings.gradle — корневой проект NativeCoreX86 (сборка на машине с Android SDK/Gradle)
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "NativeCoreX86"
+include ':app'

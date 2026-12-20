@@ -84,6 +84,7 @@ int ncx_choose_mode(int kind) {
             return NCX_MODE_BOX_WINE;
         case NCX_KIND_WINDOWS_ISO:
         case NCX_KIND_DISK:
+        case NCX_KIND_FLOPPY:
             return ncx_kvm_usable() ? NCX_MODE_KVM : NCX_MODE_TCG;
         default:
             return NCX_MODE_CONTAINER;
@@ -403,6 +404,25 @@ int ncx_prepare(int kind, const char *src, const char *opts_json) {
             E.profile.guest_ram_mb, E.profile.smp, E.profile.rgb565 ? "true" : "false");
         snprintf(E.engine_json, sizeof(E.engine_json), "%s", ej);
         ncx_write_file(engine_json_path(out, sizeof(out)), ej, (int)strlen(ej));
+    } else if (kind == NCX_KIND_FLOPPY) {
+        /* Загрузочный floppy (KolibriOS и др.): копируем как есть, qemu -boot a */
+        ncx_progress(NCX_STAGE_CONFIG, 40, "загрузочный floppy (KolibriOS и др.)");
+        char dir[640], dst[1400], ej[700];
+        snprintf(dir, sizeof(dir), "%s/engine/floppy", ncx_data_dir());
+        ncx_mkdirs(dir);
+        snprintf(dst, sizeof(dst), "%s/image.img", dir);
+        if (ncx_copy_file(src, dst, NULL) != 0) {
+            snprintf(E.last_error, sizeof(E.last_error), "копирование floppy не удалось");
+            ncx_progress(NCX_STAGE_ERROR, 0, E.last_error);
+            goto fail;
+        }
+        snprintf(ej, sizeof(ej),
+            "{\"ok\":true,\"kind\":%d,\"mode\":%d,\"floppy\":\"%s\","
+            "\"lowmem\":%s,\"ram_mb\":64,\"smp\":1,\"rgb565\":%s}",
+            kind, mode, dst, E.profile.enabled ? "true" : "false",
+            E.profile.rgb565 ? "true" : "false");
+        snprintf(E.engine_json, sizeof(E.engine_json), "%s", ej);
+        ncx_write_file(engine_json_path(out, sizeof(out)), ej, (int)strlen(ej));
     } else {
         snprintf(E.last_error, sizeof(E.last_error), "неизвестный тип образа (%s)", detail);
         ncx_progress(NCX_STAGE_ERROR, 0, E.last_error);
@@ -447,7 +467,6 @@ static void *qmp_connect_thread(void *arg) {
 }
 
 long ncx_launch(int mode, const char *src, const char *opts_json) {
-    (void)opts_json;
     if (!E.inited) return -1;
     if (E.running) ncx_stop();
 
@@ -528,11 +547,12 @@ long ncx_launch(int mode, const char *src, const char *opts_json) {
         free(argv);
 
     } else if (mode == NCX_MODE_KVM || mode == NCX_MODE_TCG) {
-        char disk[600] = "", cdrom[600] = "";
+        char disk[600] = "", cdrom[600] = "", floppy[600] = "";
         ncx_json_get(E.engine_json, "disk", disk, sizeof(disk));
         ncx_json_get(E.engine_json, "cdrom", cdrom, sizeof(cdrom));
-        if (!disk[0]) {
-            snprintf(E.last_error, sizeof(E.last_error), "диск не подготовлен (engine.json)");
+        ncx_json_get(E.engine_json, "floppy", floppy, sizeof(floppy));
+        if (!disk[0] && !floppy[0]) {
+            snprintf(E.last_error, sizeof(E.last_error), "диск/флоппи не подготовлен (engine.json)");
             return -1;
         }
         snprintf(E.qmp_sock, sizeof(E.qmp_sock), "%s/engine/qmp.sock", ncx_data_dir());
@@ -548,13 +568,32 @@ long ncx_launch(int mode, const char *src, const char *opts_json) {
         cfg.mode = mode;
         cfg.ram_mb = E.profile.guest_ram_mb > 0 ? E.profile.guest_ram_mb : 512;
         cfg.smp = E.profile.smp > 0 ? E.profile.smp : 2;
+        /* явные значения engine.json (floppy: ram_mb=64, smp=1) — приоритет */
+        {
+            char jv[16];
+            if (ncx_json_get(E.engine_json, "ram_mb", jv, sizeof(jv)) > 0 && atoll(jv) > 0)
+                cfg.ram_mb = atoll(jv);
+            if (ncx_json_get(E.engine_json, "smp", jv, sizeof(jv)) > 0 && atoi(jv) > 0)
+                cfg.smp = atoi(jv);
+        }
         cfg.rgb565 = E.profile.rgb565;
         cfg.lowmem = E.profile.enabled;
-        cfg.disk = disk;
+        cfg.disk = disk[0] ? disk : NULL;
+        cfg.floppy = floppy[0] ? floppy : NULL;
         cfg.cdrom = cdrom[0] ? cdrom : (virtio_iso[0] ? virtio_iso : NULL);
         cfg.qmp_sock = E.qmp_sock;
         cfg.extra_args = extra[0] ? extra : NULL;
         cfg.vnc_banned = 1;
+        /* headless: флаг из E.flags/opts либо автоопределение Android без дисплея */
+        {
+            char hd[8] = "";
+            if (ncx_json_get(E.flags, "headless", hd, sizeof(hd)) > 0)
+                cfg.headless = atoi(hd);
+            else if (opts_json && ncx_json_get(opts_json, "headless", hd, sizeof(hd)) > 0)
+                cfg.headless = atoi(hd);
+            if (getenv("ANDROID_ROOT") && !getenv("DISPLAY"))
+                cfg.headless = 1;
+        }
 
         char err[512] = "";
         char **argv = ncx_vm_build_argv(&cfg, err, sizeof(err));

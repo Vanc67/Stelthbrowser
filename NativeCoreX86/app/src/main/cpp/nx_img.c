@@ -134,6 +134,19 @@ int ncx_classify(const char *path, char *detail, int cap) {
         if (detail) snprintf(detail, cap, "gpt");
         fclose(f); return NCX_KIND_DISK;
     }
+    /* Загрузочный floppy FAT12 (медиа 0xF0): KolibriOS и др. образы 1.44М.
+     * ВАЖНО: проверяется ДО общего «55AA → mbr → диск». */
+    if (n >= 512 && head[510] == 0x55 && head[511] == 0xAA &&
+        le16(head + 11) == 512 && head[21] == 0xF0) {
+        int totsec = le16(head + 19);
+        int spf = le16(head + 22);
+        if (totsec == 2880 && spf > 0) {
+            int kolibri = memcmp(head + 3, "KOLIBRI", 7) == 0;
+            if (detail) snprintf(detail, cap, "%s",
+                                 kolibri ? "kolibrios floppy" : "boot floppy fat12");
+            fclose(f); return NCX_KIND_FLOPPY;
+        }
+    }
     if (n >= 512 && head[510] == 0x55 && head[511] == 0xAA) {
         if (detail) snprintf(detail, cap, "mbr");
         fclose(f); return NCX_KIND_DISK;

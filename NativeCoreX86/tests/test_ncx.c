@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static int g_fail = 0;
@@ -477,6 +478,126 @@ static void test_hooks(void) {
           memcmp(dst, "abc", 4) == 0, "hook memcpy");
 }
 
+/* ————— Floppy: классификация FAT12 + argv qemu ————— */
+static void write_floppy(const char *path, const char *oem) {
+    uint8_t b[512];
+    memset(b, 0, sizeof(b));
+    memcpy(b + 3, oem, 8);
+    put_le16(b + 11, 512);   /* bytes/sector */
+    b[13] = 1;               /* sectors/cluster */
+    put_le16(b + 14, 1);     /* reserved sectors */
+    b[16] = 2;               /* number of FATs */
+    put_le16(b + 17, 224);   /* root entries */
+    put_le16(b + 19, 2880);  /* total sectors (1.44M) */
+    b[21] = 0xF0;            /* media descriptor */
+    put_le16(b + 22, 9);     /* sectors per FAT */
+    put_le16(b + 24, 18);    /* sectors per track */
+    put_le16(b + 26, 2);     /* heads */
+    b[510] = 0x55; b[511] = 0xAA;
+    FILE *f = fopen(path, "wb");
+    fwrite(b, 1, sizeof(b), f);
+    fclose(f);
+}
+
+static void test_floppy(void) {
+    printf("[floppy]\n");
+    char p[512], det[128];
+
+    snprintf(p, sizeof(p), "%s/kolibri.img", TMPDIR);
+    write_floppy(p, "KOLIBRI ");
+    int k = ncx_classify(p, det, sizeof(det));
+    CHECK(k == NCX_KIND_FLOPPY, "KOLIBRI OEM → KIND_FLOPPY");
+    CHECK(strstr(det, "kolibri") != NULL, "detail содержит kolibri");
+
+    snprintf(p, sizeof(p), "%s/other.img", TMPDIR);
+    write_floppy(p, "MSDOS5.0");
+    k = ncx_classify(p, det, sizeof(det));
+    CHECK(k == NCX_KIND_FLOPPY, "чужой OEM FAT12 → KIND_FLOPPY");
+    CHECK(strstr(det, "kolibri") == NULL, "detail без kolibri");
+}
+
+static void free_argv(char **av) {
+    if (!av) return;
+    for (char **q = av; *q; q++) free(*q);
+    free(av);
+}
+
+static void test_vm_argv(void) {
+    printf("[vm argv]\n");
+    /* фейковый qemu в data_dir/files/engine/bin (приоритет ncx_find_tool) */
+    char dir[512], tool[600];
+    snprintf(dir, sizeof(dir), "%s/files/engine/bin", TMPDIR);
+    ncx_mkdirs(dir);
+    snprintf(tool, sizeof(tool), "%s/qemu-system-x86_64", dir);
+    FILE *tf = fopen(tool, "wb");
+    fprintf(tf, "#!/bin/sh\nexit 0\n");
+    fclose(tf);
+    chmod(tool, 0755);
+
+    char fp[512];
+    snprintf(fp, sizeof(fp), "%s/kolibri.img", TMPDIR);
+    write_floppy(fp, "KOLIBRI ");
+
+    ncx_vm_cfg_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.mode = NCX_MODE_TCG;
+    cfg.ram_mb = 64;
+    cfg.smp = 1;
+    cfg.floppy = fp;
+    cfg.headless = 1;
+    char err[512] = "";
+    char **av = ncx_vm_build_argv(&cfg, err, sizeof(err));
+    CHECK(av != NULL, "floppy argv собран");
+    if (av) {
+        int has_floppy = 0, has_order_a = 0, has_pc = 0, has_none = 0,
+            has_virtio_net = 0, has_tablet = 0, has_qemu64 = 0, has_nic_none = 0;
+        for (int i = 0; av[i]; i++) {
+            if (strcmp(av[i], "-drive") == 0 && av[i+1] && strstr(av[i+1], "if=floppy")) has_floppy = 1;
+            if (strcmp(av[i], "-boot") == 0 && av[i+1] && strcmp(av[i+1], "order=a") == 0) has_order_a = 1;
+            if (strcmp(av[i], "-machine") == 0 && av[i+1] && strcmp(av[i+1], "pc") == 0) has_pc = 1;
+            if (strcmp(av[i], "-display") == 0 && av[i+1] && strcmp(av[i+1], "none") == 0) has_none = 1;
+            if (strstr(av[i], "virtio-net")) has_virtio_net = 1;
+            if (strcmp(av[i], "-device") == 0 && av[i+1] && strcmp(av[i+1], "usb-tablet") == 0) has_tablet = 1;
+            if (strcmp(av[i], "-cpu") == 0 && av[i+1] && strcmp(av[i+1], "qemu64") == 0) has_qemu64 = 1;
+            if (strcmp(av[i], "-nic") == 0 && av[i+1] && strcmp(av[i+1], "none") == 0) has_nic_none = 1;
+        }
+        CHECK(has_floppy, "-drive if=floppy");
+        CHECK(has_order_a, "-boot order=a");
+        CHECK(has_pc, "-machine pc");
+        CHECK(has_none, "-display none (headless)");
+        CHECK(!has_virtio_net, "нет virtio-net");
+        CHECK(!has_tablet, "нет usb-tablet");
+        CHECK(has_qemu64, "-cpu qemu64");
+        CHECK(has_nic_none, "-nic none (без slirp)");
+        free_argv(av);
+    }
+
+    /* режим диска не сломан */
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.mode = NCX_MODE_TCG;
+    cfg.ram_mb = 512;
+    cfg.smp = 2;
+    cfg.disk = "/tmp/x.qcow2";
+    av = ncx_vm_build_argv(&cfg, err, sizeof(err));
+    CHECK(av != NULL, "disk argv собран");
+    if (av) {
+        int has_q35 = 0, has_order_c = 0, has_virtio = 0, has_net = 0, has_sdl = 0;
+        for (int i = 0; av[i]; i++) {
+            if (strcmp(av[i], "-machine") == 0 && av[i+1] && strcmp(av[i+1], "q35") == 0) has_q35 = 1;
+            if (strcmp(av[i], "-boot") == 0 && av[i+1] && strcmp(av[i+1], "order=c") == 0) has_order_c = 1;
+            if (av[i+1] && strstr(av[i+1], "if=virtio")) has_virtio = 1;
+            if (strstr(av[i], "user,id=n0")) has_net = 1;
+            if (strcmp(av[i], "-display") == 0 && av[i+1] && strcmp(av[i+1], "sdl,gl=off") == 0) has_sdl = 1;
+        }
+        CHECK(has_q35, "disk: -machine q35");
+        CHECK(has_order_c, "disk: order=c");
+        CHECK(has_virtio, "disk: if=virtio");
+        CHECK(has_net, "disk: netdev user");
+        CHECK(has_sdl, "disk: display sdl (без headless)");
+        free_argv(av);
+    }
+}
+
 int main(void) {
     snprintf(TMPDIR, sizeof(TMPDIR), "/tmp/ncxtest-%d", (int)getpid());
     ncx_mkdirs(TMPDIR);
@@ -492,6 +613,8 @@ int main(void) {
     test_pressure();
     test_aot();
     test_hooks();
+    test_floppy();
+    test_vm_argv();
 
     printf("\n%s: %d failed\n", g_fail ? "FAILED" : "PASSED", g_fail);
     return g_fail ? 1 : 0;

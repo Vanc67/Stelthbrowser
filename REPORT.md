@@ -9,12 +9,12 @@
 | Параметр | Значение |
 |---|---|
 | **Путь** | `/home/user/Stelthbrowser/NativeCoreX86/app/build/outputs/NativeCoreX86-debug.apk` |
-| **Размер** | **1 363 847 байт (≈1,30 МиБ)** |
-| **SHA-256** | `d9889774e2f8cf24b010b0b5479cd0a97d77f89b354f6a41d9e200ce20762b4a` (копия в корне репо: `/home/user/Stelthbrowser/NativeCoreX86-debug.apk`) |
+| **Размер** | **1 351 983 байт (≈1,29 МиБ)** |
+| **SHA-256** | `d9b6abd9d1a39b934a67ba1d3ca054e819fa11a37d9e791be055e8783855c99b` (копия в корне репо: `/home/user/Stelthbrowser/NativeCoreX86-debug.apk`) |
 | Подпись | debug-keystore (keytool), **v1 + v2 + v3** — `apksigner verify` → `Verifies` |
 | ABI | `arm64-v8a` + `armeabi-v7a` (нативные линии включены в APK) |
-| Нативные библиотеки | `lib/arm64-v8a/libnativecore.so` = 245 848 Б (STORED, выравнивание 4096); `lib/armeabi-v7a/libnativecore.so` = 253 004 Б — включают AOT-Recompiler (декодер/кодировщики/транслятор), хуки и GLES-мост |
-| DEX | `classes.dex` 2 761 068 Б — **18 классов**: все 8 Kotlin-файлов приложения + `kotlin-stdlib` |
+| Нативные библиотеки | `lib/arm64-v8a/libnativecore.so` = 247 616 Б (STORED, выравнивание 4096); `lib/armeabi-v7a/libnativecore.so` = 255 108 Б — включают AOT-Recompiler, хуки, GLES-мост и **floppy-путь (KolibriOS, §9)** |
+| DEX | `classes.dex` 2 735 112 Б — **18 классов**: все 8 Kotlin-файлов приложения (в т.ч. детектор floppy в `ImageAnalyzer`) + `kotlin-stdlib` |
 | Ресурсы | бинарный `AndroidManifest.xml` (aapt2) + `resources.arsc` + `assets/engine/README.txt` |
 
 ### Сборка (в песочнице Android SDK недоступен — см. §5)
@@ -27,7 +27,7 @@ bash tools/build_apk.sh        # юнит-тесты → kotlinc → d8 → clan
 нет `javac`/AGP (Google Maven заблокирован) — поэтому эквивалентный верифицированный
 путь `tools/build_apk.sh` и зафиксирован здесь.
 
-### Юнит-тесты (gcc, x86_64) — **PASSED: 0 failed (67 проверок)**
+### Юнит-тесты (gcc, x86_64) — **PASSED: 0 failed (80 проверок)**
 Классификатор (PE/qcow2/squash/ext4/MBR), qcow2-генератор (заголовок v3,
 offset-ы, refcount_order=4, header_length=96), LowMemGuard-математика
 (1 ГБ→384–512 МБ гостя/RGB565/smp≤2; 4 ГБ→lowmem выкл), CPU-pinning,
@@ -271,3 +271,92 @@ ADD/SUB/AND/CMP + `TST res,res` для ORR/EOR/shifts; ADC/SBB/64-бит DIV →
    или Kotlin-моста).
 6. Графика: при наличии окна Present/Blit → кадр должен идти через GLES
    (`logcat -s NCX` без ошибок `glGetError`), наложение оверлея не мерцает.
+
+---
+
+## 9. KOLIBRIOS-ЗАПУСК: ЗАГРУЗОЧНЫЙ FLOPPY «НАТИВНО» (нативный TCG-путь движка)
+
+**Задача:** образ KolibriOS (файл `.png` на самом деле = флоппи-образ,
+переименовать в `.img`, байты не менять) должен **полностью запускаться и
+работать нативно** — то есть через наш движок (`ncx_*`), с реальной проверкой
+запуском.
+
+### Образ
+`kolibrios-0.7.7.0-9280-g11b7b6f6-ru_RU.png` → `.img` = классический
+1,44 МБ FAT12-флоппи: 55 AA@510, OEM `KOLIBRI `, BPB 512/2880/2 FAT/224 root/
+медиа `0xF0`/9 секторов на FAT/18 spt/2 головы, ядро `KERNEL  MNT`.
+Проверено: `size == 1474560`, сигнатуры корректны — байты образа не менялись.
+
+### Что добавлено в движок (оригинальный код, модули `ncx_*`)
+| Модуль | Изменение |
+|---|---|
+| `ncx.h` | `NCX_KIND_FLOPPY = 8`; поля `ncx_vm_cfg_t`: `floppy`, `headless` |
+| `nx_img.c` | Классификатор: FAT12 + 55 AA + BPB (512/2880/F0/spf>0) → `KIND_FLOPPY` **до** общей ветки «55 AA → mbr → диск»; detail `kolibrios floppy` при OEM `KOLIBRI` |
+| `nx_engine.c` | `ncx_choose_mode(8)` → KVM/TCG как у диска; ветка `prepare`: копия образа в `engine/floppy/image.img`, engine.json `{kind:8, floppy, ram_mb:64, smp:1}`; `launch`: чтение `floppy`/`ram_mb`/`smp`, `headless` из флагов/автоопределение Android без дисплея |
+| `nx_vm.c` | `build_argv`: floppy → `-machine pc`, `-drive file=…,if=floppy,format=raw`, `-boot order=a`, `-cpu qemu64`, `-nic none` (наш qemu собран без slirp), без `usb-tablet`/virtio-net; headless → `-display none` |
+| Kotlin `NativeBridge`/`ImageAnalyzer` | `KIND_FLOPPY =8`, подпись в UI, детектор FAT12-флоппи (1474560 Б + BPB + OEM) **до** ветки MBR |
+| `assets/engine/README.txt` | Инструкция по floppy-образам |
+
+### Инфраструктура: qemu8.2.0 собран из исходников в песочнице
+Цепочка (всё из разрешённых хостов, `.cache/build_qemu.sh`):
+zlib 1.3.1 → pcre2 10.42 → pixman → **libffi** (заголовки из исходников,
+линковка с системной `libffi.so.8`) → **glib 2.74.3** (gvdb — пин-ревизия из
+wrap, зеркало GNOME на github) → **qemu 8.2.0** (`--target-list=x86_64-softmmu`,
+без gtk/sdl/vnc/gnutls/slirp). Решения: `pkg-config`-шим с рекурсией
+`Requires:` (иначе линковка gio падает), dtc/libfdt — github-зеркало
+`qemu/dtc` на ревизии wrap (gitlab заблокирован), `tests/fp` отключён
+(tянет berkeley-softfloat с gitlab), keycodemapdb скопирован в
+`subprojects/`. Бинарник: `qemu-system-x86_64` ≈73,8 МБ, `ldd` чист.
+
+### Тесты (все зелёные)
+1. **Юнит-тесты `test_ncx`: PASSED — 80 проверок**, включая новые:
+   классификация KOLIBRI/чужой-OEM → `KIND_FLOPPY` + detail; argv floppy
+   (`if=floppy`, `order=a`, `-machine pc`, `qemu64`, `-display none`,
+   `-nic none`, нет virtio-net/usb-tablet) и регрессия argv диска
+   (q35/order=c/virtio/sdl/netdev).
+2. **AOT-дифференциальные: PASSED — 53/53** (регрессий нет).
+3. **Сквозной boot «нативно»** (`ncx_init → ncx_classify → ncx_prepare →
+   ncx_launch` + наш qemu, TCG, headless):
+   - classify: `kind=8 detail=kolibrios floppy`;
+   - prepare: копия в `engine/floppy/image.img`, json `ram_mb:64,smp:1`;
+   - launch: `vm argv built: mode=tcg ram=64 smp=1 floppy=… headless=1`,
+     qemu запущен движком (pid), отработал55 с без ошибок (qemu.log пуст);
+   - **QMP screendump через22 с: рабочий стол KolibriOS1024×768**
+     (`docs/kolibrios-desktop.png`) — иконки, обои, «Меню», часы, раскладка;
+   - **интерактивность**: QMP `input-send-event` (rel-мышь + клик) →
+     открыт **Kolibri File Manager 2.34** (`docs/kolibrios-kfm.png`),
+     дифф кадра с базовым ≈57 % пикселей — гость реагирует на ввод.
+
+### APK (с floppy-поддержкой)
+- Путь: `/home/user/Stelthbrowser/NativeCoreX86/app/build/outputs/NativeCoreX86-debug.apk`
+  (= копия `/home/user/Stelthbrowser/NativeCoreX86-debug.apk`),
+  **1 351 983 Б**, SHA-256 `d9b6abd9d1a39b934a67ba1d3ca054e819fa11a37d9e791be055e8783855c99b`,
+  подпись **v1+v2+v3** (`apksigner verify` → `Verifies`).
+- Проверка содержимого: в `classes.dex` — метки floppy/Kolibri; в
+  `libnativecore.so` — `if=floppy`, `order=a`, `kolibrios floppy`.
+- Тулчейн песочницы восстановлен: kotlinc (npm `kotlin-compiler`),
+  jdk4py (pypi), aapt2 (pypi), d8/apksigner (github HashShin/H2APK),
+  android-34.jar (зеркало AOSP `msft-mirror-aosp/platform.prebuilts.sdk`),
+  **NDK r23 (clang-12)** — `riscv-android-src/toolchain-prebuilts-ndk-r23`
+  (sparse-clone `toolchains/llvm/prebuilt/linux-x86_64`).
+
+### Как проверить на устройстве
+1. Скопируйте свежий APK, установите, откройте приложение.
+2. Выберите файл образа KolibriOS (`.img`; расширение не важно —
+   классификатор смотрит содержимое). В анализе должно появиться
+   «KolibriOS — загрузочный floppy 1.44М» / «Загрузочный floppy».
+3. Запустите: подготовка → «загрузочный floppy» → qemu стартует
+   (на Android автоматически `-display none`, кадр — в канал приложения;
+   окно SDL — если дисплей есть). Ожидаемый результат: **рабочий стол
+   KolibriOS** (обои, иконки, «Меню», часы), мышь/клик открывает KFM.
+4. Логи: `engine/ncx.log` (строки `prepare: kind=8`, `vm argv built: …
+   floppy=…`), `engine/logs/qemu.log` (пуст = без ошибок qemu).
+5. В песочнице (host-повтор): см. команды сквозного теста —
+   `ncx_boot <data_dir> <kolibri.img> 55` + QMP `screendump`.
+
+### Особенности/ограничения
+- **Сеть у floppy отключена** (`-nic none`): собранный в песочнице qemu
+  без libslirp; для диск-режима сетевой путь прежний (нужен qemu с slirp
+  в `files/engine/bin`).
+- RAM floppy зафиксирован на64 МБ (KolibriOS хватает с запасом), smp=1.
+- Ветка MBR в Kotlin-анализаторе больше не «съедает» floppy-образы.

@@ -22,6 +22,7 @@ object NativeBridge {
     const val KIND_SQUASH = 5
     const val KIND_EXT4 = 6
     const val KIND_BOOTIMG = 7
+    const val KIND_FLOPPY = 8   // загрузочный floppy FAT12 (KolibriOS и др.)
 
     /* ——— Коды режимов движка (ncx_mode_t) ——— */
     const val MODE_AUTO = 0

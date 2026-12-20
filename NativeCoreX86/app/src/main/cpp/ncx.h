@@ -30,7 +30,8 @@ enum ncx_kind {
     NCX_KIND_DISK = 4,
     NCX_KIND_SQUASH = 5,
     NCX_KIND_EXT4 = 6,
-    NCX_KIND_BOOTIMG = 7
+    NCX_KIND_BOOTIMG = 7,
+    NCX_KIND_FLOPPY = 8   /* загрузочный floppy FAT12 (KolibriOS и др.) */
 };
 
 /* ————— режимы движка ————— */
@@ -215,6 +216,8 @@ typedef struct {
     const char *cdrom;      /* ISO (opt) */
     const char *qmp_sock;
     const char *extra_args; /* из флагов пользователя (opt) */
+    const char *floppy;     /* загрузочный floppy .img — KolibriOS и др. (opt) */
+    int headless;           /* без окна: -display none */
     int vnc_banned;         /* всегда 1: прямой SDL/shm, без VNC */
 } ncx_vm_cfg_t;
 /* Конструктор аргументов qemu (malloc-массив, NULL-терм). */

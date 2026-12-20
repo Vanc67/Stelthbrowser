@@ -21,6 +21,14 @@
 #     Драйверы: положите virtio-win.iso в engine/drivers/virtio.iso
 #               (VirtIO-диски/сеть/видео + VBEMP для TCG-режима)
 #
+#  Загрузочные floppy (KolibriOS и др. образы 1.44М, FAT12):
+#     Образ *.img распознаётся классификатором как NCX_KIND_FLOPPY и
+#     запускается как есть: -machine pc -drive file=...,if=floppy,format=raw
+#     -boot order=a (без сети/USB-тачпада; на Android — -display none).
+#     Пример: KolibriOS (kolibrios.org) — выберите файл в приложении,
+#     движок сам скопирует его в engine/floppy/image.img и загрузится.
+#     Требуется тот же qemu-system-x86_64 в files/engine/bin/.
+#
 #  Уровень 3 — .exe (Box86 + Wine/ReactOS-lite):
 #     box64/box86 + wine  — wine (wine-mono достаточно) в engine/bin или
 #                           контейнер с установленным wine.

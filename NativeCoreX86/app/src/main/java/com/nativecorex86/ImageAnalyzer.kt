@@ -21,6 +21,7 @@ object ImageAnalyzer {
     const val KIND_SQUASH = NativeBridge.KIND_SQUASH
     const val KIND_EXT4 = NativeBridge.KIND_EXT4
     const val KIND_BOOTIMG = NativeBridge.KIND_BOOTIMG
+    const val KIND_FLOPPY = NativeBridge.KIND_FLOPPY
 
     data class Result(
         val kind: Int,
@@ -38,6 +39,7 @@ object ImageAnalyzer {
                 KIND_SQUASH -> "SquashFS → Уровень 1: контейнер"
                 KIND_EXT4 -> "ext4 rootfs → Уровень 1: контейнер"
                 KIND_BOOTIMG -> "Android boot.img (не поддерживается как гость)"
+                KIND_FLOPPY -> "Загрузочный floppy (KolibriOS) → Уровень 2: KVM/TCG"
                 else -> "Неизвестный формат"
             }
     }
@@ -102,6 +104,19 @@ object ImageAnalyzer {
                     String(head, 0, 9, Charsets.US_ASCII) == "ANDROID!" ->
                         return Result(KIND_BOOTIMG, "arm", "none", "Android boot.img", "ANDROID!")
                 }
+                // ——— Загрузочный floppy FAT12 1.44М (KolibriOS и др.) ———
+                if (raf.length() == 1474560L && head.size > 512 &&
+                    head[510] == 0x55.toByte() && head[511] == 0xAA.toByte() &&
+                    le16(head, 11) == 512 && (head[21].toInt() and 0xFF) == 0xF0) {
+                    val oem = String(head, 3, 8, Charsets.US_ASCII)
+                    return if (oem.startsWith("KOLIBRI"))
+                        Result(KIND_FLOPPY, "x86", "bios",
+                            "KolibriOS — загрузочный floppy 1.44М", "FAT12/$oem")
+                    else
+                        Result(KIND_FLOPPY, "x86", "bios",
+                            "Загрузочный floppy 1.44М (FAT12)", "FAT12/$oem")
+                }
+
                 // GPT
                 if (head.size > 520 && String(head, 512, 8, Charsets.US_ASCII) == "EFI PART") {
                     return Result(KIND_DISK, "x86", "none", "GPT-диск", "EFI PART")

@@ -17,7 +17,9 @@
     "apk": "npm run build && npx cap sync android && cd android && ./gradlew assembleRelease",
     "apk:debug": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug",
     "shots": "node scripts/screenshots.mjs",
-    "installer": "bash scripts/make_installer.sh"
+    "installer": "bash scripts/make_installer.sh",
+    "exe": "python3 scripts/make_exe.py",
+    "exe:test": "python3 scripts/make_exe.py --test"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.11",

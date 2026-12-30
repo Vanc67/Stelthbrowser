@@ -19,6 +19,7 @@ npm run dev        # веб-версия в браузере (http://localhost:5
 |---|---|---|
 | Веб-версия | `npm run build` | `dist/index.html` + `dist/city/*` (один html, карта рядом) |
 | ПК (Windows) | `npm run app` | окно Electron поверх собранной игры |
+| ПК — один файл .exe | `npm run exe` | `release/EkbDrive.exe` (~5 МБ, вся игра внутри; распаковывает во %TEMP% и открывает в браузере; собирается через `scripts/make_exe.py` + zig из PyPI) |
 | Установщик для ПК | `npm run installer` | `release/EkbDrive-Setup.exe` (нужны makensis, unzip, curl, python3+Pillow) |
 | Android-проект | `npm run android` | откроет `android/` в Android Studio |
 | **APK** | `npm run apk` | `android/app/build/outputs/apk/release/app-release.apk` |

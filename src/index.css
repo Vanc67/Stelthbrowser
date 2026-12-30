@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #0b1020; }
+
+/* телефон: страница не прокручивается и не зумится жестами вообще */
+html, body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  overscroll-behavior: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body { font-family: "Segoe UI", system-ui, sans-serif; }
+canvas { touch-action: none; }
+input[type="range"] { accent-color: #fbbf24; }
+
+/* кнопки управления на сенсорном экране не должны "мигать" при тапе */
+button { -webkit-tap-highlight-color: transparent; touch-action: none; }
+
+/* безопасные зоны (notch / системные жесты) */
+.safe-top { padding-top: env(safe-area-inset-top, 0px); }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.safe-left { padding-left: env(safe-area-inset-left, 0px); }
+.safe-right { padding-right: env(safe-area-inset-right, 0px); }

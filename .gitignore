@@ -18,3 +18,5 @@ android/app/build/outputs/
 *.log
 .DS_Store
 release/
+__pycache__/
+*.pyc

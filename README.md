@@ -1,11 +1,74 @@
-<div align="center">
+# Екатеринбург за рулём
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Зимний симулятор вождения 1:1: весь Екатеринбург по картам OpenStreetMap, такси,
+радио, снег/метель, день-ночь, пешеходы и трафик. Три платформы из одного кода:
+**веб (браузер)**, **ПК (Electron, установщик Windows)** и **Android (APK)**.
 
-  <h1>Built with AI Studio</h2>
+![Игра](screenshots/02-drive-day-desktop.png)
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Быстрый старт
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+```bash
+npm install
+npm run dev        # веб-версия в браузере (http://localhost:5173)
+```
 
-</div>
+## Сборки
+
+| Что | Команда | Результат |
+|---|---|---|
+| Веб-версия | `npm run build` | `dist/index.html` + `dist/city/*` (один html, карта рядом) |
+| ПК (Windows) | `npm run app` | окно Electron поверх собранной игры |
+| Установщик для ПК | `npm run installer` | `release/EkbDrive-Setup.exe` (нужны makensis, unzip, curl, python3+Pillow) |
+| Android-проект | `npm run android` | откроет `android/` в Android Studio |
+| **APK** | `npm run apk` | `android/app/build/outputs/apk/release/app-release.apk` |
+| APK debug | `npm run apk:debug` | `.../apk/debug/app-debug.apk` |
+| Скриншоты игры | `npm run shots` | `screenshots/*.png` (headless Chromium) |
+
+APK собирается через [Capacitor](https://capacitorjs.com/): весь веб-билд и карта
+города вкладываются прямо в APK (`android/app/src/main/assets/public`), поэтому
+**интернет в игре не нужен**. Для сборки на машине нужны JDK 17+ и Android SDK
+(`ANDROID_HOME`), дальше `npm run apk` делает `npm run build && npx cap sync && gradlew assembleRelease`.
+Release-подпись по умолчанию — локальный debug-ключ, APK сразу ставится на телефон;
+для Google Play задайте свой keystore в `android/app/build.gradle`.
+Приложение Landscape, fullscreen, без системных панелей; «назад» = Esc.
+
+Файл не подписан цифровой подписью — SmartScreen может показать предупреждение:
+«Подробнее» → «Выполнить в любом случае».
+
+## Управление
+
+**ПК:** WASD/стрелки — ехать, Пробел — ручник, C — камера, T — такси, M — карта,
+H — сигнал, R — на дорогу, E — радио, Esc — меню, F11 — полный экран (в версии для ПК).
+
+**Телефон (сенсорное управление появляется автоматически):**
+слайдер ⇄ слева — аналоговый руль (или кнопки ◀ ▶), справа — ГАЗ / ТОРМОЗ / РУЧНИК,
+📢 — сигнал; потянуть по экрану — осмотреться; чипы сверху — камера, такси, карта, меню.
+
+## Скриншоты
+
+`npm run shots` — прогоняет собранную игру в headless Chromium (SwiftShader WebGL)
+и сохраняет кадры в `screenshots/`: меню и езда на ПК (день/ночь/метель/салон/такси/карта/с высоты)
+и на телефоне 844×390 с экранным управлением. В этом песочнице для headless-ретчера
+скрипт сам собирает NSS (`scripts/ensure_nss_libs.mjs`).
+
+## Карта города
+
+Готовые данные лежат в `public/city/` (gzip-бинарники, 1 ед. = 1 м):
+`c{i}_{j}.bin` — чанки (дома, дороги, деревья, метки), `graph.bin` — дорожный граф
+(трафик, навигатор, A*-маршруты), `height.bin` — сетка рельефа, `pois.bin` — названия мест,
+`meta.json` — параметры сетки.
+
+Если исходники OSM/SRTM недоступны, глобальные файлы можно **восстановить из чанков**:
+
+```bash
+python3 scripts/rebuild_globals.py   # graph.bin + pois.bin + height.bin + чистка meta.json
+```
+
+Полная пересборка карты из OpenStreetMap: поменять границы в `scripts/fetch_osm.py`
+и центр в `scripts/build_city.py`, затем
+`python3 scripts/fetch_osm.py && python3 scripts/build_city.py` (нужны numpy и Pillow).
+
+Иконки (PWA + Android): `python3 scripts/make_icons.py` (нужен Pillow).
+
+Данные карты © участники OpenStreetMap (ODbL). Рельеф: Terrain Tiles (SRTM).

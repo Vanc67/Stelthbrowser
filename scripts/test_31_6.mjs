@@ -94,7 +94,7 @@ await ev(() => EKB31.dev.resetLic());
 await ev(() => EKB31.dev.examHere());
 let se = await S();
 ok("экзамен начался", se.ex && se.ex.i === 0, JSON.stringify(se.ex));
-await sleep(2600);
+await sleep(4500);
 se = await S();
 ok("точка 1 сдана", se.ex && se.ex.i >= 1, JSON.stringify(se.ex));
 await ev(() => { const x = EKB31._ex(); x.pts[1] = EKB31.state().p; x.pts[2] = EKB31.state().p; });

@@ -28,3 +28,4 @@ __pycache__/
 !release/.tools/
 release/.tools/*
 !release/.tools/bimka.p12
+androguard.db/

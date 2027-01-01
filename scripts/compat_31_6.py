@@ -74,8 +74,8 @@ def main():
         d = d.replace(SND_OLD, SND_NEW, 1)
         changed = True
         print("2. snd.bin → XHR+fetch")
-    elif SND_NEW in d:
-        print("2. snd.bin уже XHR")
+    elif SND_NEW in d or ("XMLHttpRequest" in d and "snd.bin" in d):
+        print("2. snd.bin уже XHR (в т.ч. после транспиляции)")
     else:
         sys.exit("не нашёл SND_BIN_P — стоп")
 
@@ -96,6 +96,21 @@ def main():
         d = "".join(out)
         changed = True
         print("3. JS транспилирован в es2016 (%d скриптов)" % len(parts))
+
+    # 4. ВЫРЕЗАТЬ «поворотный» скрипт: при портретных размерах WebView он делает
+    #    document.write('</head><body>...<plaintext ...>') — тег <plaintext> превращает
+    #    весь остаток документа в текст («html код на весь экран» на части устройств).
+    #    Обвязка сама ставит sensorLandscape — скрипт не нужен вовсе.
+    if "<plaintext" in d or "d.write(" in d:
+        i = d.find("<script>/*e31c*/(function(){try{var L=location")
+        assert i >= 0, "ротатор не найден"
+        j = d.find("</script>", i)
+        assert j > i, "конец ротатора не найден"
+        d = d[:i] + "<!-- ekbuild: rotator removed (portrait hack, plaintext poison) -->" + d[j + len("</script>"):]
+        changed = True
+        print("4. поворотный скрипт (document.write+plaintext) вырезан")
+    else:
+        print("4. ротатор уже вырезан")
 
     if changed:
         open(HTML, "w", encoding="utf-8").write(d)

@@ -94,7 +94,7 @@ await ev(() => EKB31.dev.resetLic());
 await ev(() => EKB31.dev.examHere());
 let se = await S();
 ok("экзамен начался", se.ex && se.ex.i === 0, JSON.stringify(se.ex));
-await sleep(4500);
+await sleep(8000); // 1187 машин: игровой тик медленнее, dwell 1.2 с требует больше реального времени
 se = await S();
 ok("точка 1 сдана", se.ex && se.ex.i >= 1, JSON.stringify(se.ex));
 await ev(() => { const x = EKB31._ex(); x.pts[1] = EKB31.state().p; x.pts[2] = EKB31.state().p; });

@@ -33,11 +33,11 @@ const r = await page.evaluate(() => ({
   ekb32: window.EKB32 ? window.EKB32.count : -1,
   ekb31: typeof window.EKB31,
   menu: (document.body.innerText || "").includes("БИМКА НА ТЕЛЕФОН"),
-  ver: (document.body.innerText || "").includes("32.0"),
+  ver: (document.body.innerText || "").includes("33.0"),
 }));
 ok("машин ≥ 113 (63+50)", r.ekb32 >= 113, "count=" + r.ekb32);
 ok("EKB31 жив", r.ekb31 === "object");
-ok("меню с версией 32.0", r.menu && r.ver);
+ok("меню с версией 33.0 (текущая)", r.menu && r.ver);
 ok("нет pageerror", errs.length === 0, errs[0] || "");
 // оптимизация применилась (мобильный контекст → bimka_dop1 сохранён)
 const dop = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem("bimka_dop1") || "{}"); } catch { return {}; } });

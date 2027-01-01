@@ -23,3 +23,8 @@ __pycache__/
 
 # Релизный APK «Бимки» храним в git (его качают из GitHub Release по прямой ссылке)
 !release/BeamNG.drive-31.6-DOP.apk
+# Ключ подписи храним в git — иначе каждая пересборка в новой среде меняет подпись,
+# и Android заставляет удалять старую версию перед обновлением
+!release/.tools/
+release/.tools/*
+!release/.tools/bimka.p12

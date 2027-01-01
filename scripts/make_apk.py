@@ -297,7 +297,10 @@ def ensure_tools():
                             "-o", src], check=True)
             assert os.path.getsize(src) == size
         shutil.copy(src, ajar)
-    keytool = glob.glob("/usr/local/lib/python3*/dist-packages/jdk4py/java-runtime/bin/keytool")[0]
+    try:
+        keytool = glob.glob("/usr/local/lib/python3*/dist-packages/jdk4py/java-runtime/bin/keytool")[0]
+    except IndexError:
+        keytool = None  # для подписи через cryptography ключ keytool не нужен
     return aapt2, ajar, keytool
 
 

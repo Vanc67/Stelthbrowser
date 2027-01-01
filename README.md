@@ -37,13 +37,13 @@ Release-подпись по умолчанию — локальный debug-кл
 ## BeamNG.drive 31.5 (ДОП) — отдельная мобильная игра (`com.bimka.dop31`)
 
 В репозитории лежит и вторая игра — «Бимка 31.5 Ultimate Crash Update»
-(пакет `com.bimka.dop31` — отдельное приложение, ставится рядом с оригиналом без конфликта подписи; имя на иконке — **BeamNG.drive 31.5 (ДОП)**):
+(пакет `com.bimka.dop31`, версия 31.6.1 / vCode 3162 — отдельное приложение, ставится рядом с оригиналом без конфликта подписи; имя на иконке — **BeamNG.drive 31.5 (ДОП)**):
 
 | Что | Где |
 |---|---|
 | Исходник игры (один html + звуковой архив) | `bimka/www/index.html`, `bimka/www/snd.bin` |
 | Android-обвязка (WebView-Bridge, манифест, иконки) | `android-bimka/` |
-| Готовый APK | `release/BeamNG.drive-31.6-DOP.apk` |
+| Готовый APK | `release/BeamNG.drive-31.6-DOP.apk` (31.6.1: JS транспилирован в es2016 под старые WebView, экран диагностики вместо чёрного экрана, snd.bin через XHR) |
 | Копия APK под именем `.png` | `release/BeamNG.drive-31.6-DOP.png` (скачать и переименовать в `.apk`) |
 | Смоук-тест игры в headless Chromium | `node scripts/test_bimka.mjs` |
 

@@ -20,6 +20,7 @@ resources.arsc кладётся в zip без сжатия и выравнива
 """
 import base64
 import hashlib
+import subprocess
 import io
 import os
 import shutil
@@ -201,8 +202,74 @@ def collect_entries():
     return e
 
 
+MANIFEST_SRC = """<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bimka.dop31"
+    android:versionCode="3162"
+    android:versionName="31.6.1">
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <application
+        android:label="BeamNG.drive 31.6 (ДОП)"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+        android:hardwareAccelerated="true"
+        android:allowBackup="true"
+        android:largeHeap="true"
+        android:usesCleartextTraffic="false">
+        <activity
+            android:name="com.bimka.dop.MainActivity"
+            android:label="BeamNG.drive 31.6 (ДОП)"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="locale|keyboardHidden|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|layoutDirection"
+            android:windowSoftInputMode="adjustResize|stateAlwaysHidden"
+            android:resizeableActivity="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+"""
+
+
+def rebuild_manifest():
+    """aapt2 link → свежие AndroidManifest.xml/resources.arsc/res (версия 31.6.1)."""
+    import tempfile
+    sys.path.insert(0, os.path.dirname(__file__))
+    from make_apk import ensure_tools
+    aapt2, ajar, _ = ensure_tools()
+    w = tempfile.mkdtemp(prefix="bimka31-")
+    msrc = os.path.join(w, "AndroidManifest.xml")
+    open(msrc, "w", encoding="utf-8").write(MANIFEST_SRC)
+    reszip = os.path.join(w, "res.zip")
+    subprocess.run([aapt2, "compile", "--dir", os.path.join(WRAPPER, "res"),
+                    "-o", reszip], check=True)
+    base = os.path.join(w, "base.apk")
+    subprocess.run([aapt2, "link", "-o", base, "-I", ajar, "--manifest", msrc,
+                    "--auto-add-overlay", reszip], check=True)
+    import zipfile as zf
+    z = zf.ZipFile(base)
+    open(os.path.join(WRAPPER, "AndroidManifest.xml"), "wb").write(z.read("AndroidManifest.xml"))
+    open(os.path.join(WRAPPER, "resources.arsc"), "wb").write(z.read("resources.arsc"))
+    for n in z.namelist():
+        if n.startswith("res/"):
+            dst = os.path.join(WRAPPER, n)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            open(dst, "wb").write(z.read(n))
+    shutil.rmtree(w, ignore_errors=True)
+    print("манифест пересобран: versionCode 3162, versionName 31.6.1")
+
+
 def build_final(apk_path=APK):
     """zip → подпись v1 → APK Signing Block v2 → файл."""
+    rebuild_manifest()
     key, cert = load_key()
     core = collect_entries()
     entries = {n: d for n, d, _ in core}

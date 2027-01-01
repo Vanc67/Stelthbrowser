@@ -6,20 +6,11 @@ import puppeteer from "puppeteer-core";
 import chromium from "@sparticuz/chromium";
 
 const WWW = new URL("../bimka/www", import.meta.url).pathname;
-const MIME = { ".html": "text/html; charset=utf-8", ".bin": "application/octet-stream", ".js": "text/javascript" };
-const server = createServer(async (req, res) => {
-  try {
-    let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
-    if (p === "/") p = "/index.html";
-    const data = await readFile(path.join(WWW, p));
-    res.writeHead(200, { "content-type": MIME[path.extname(p)] || "application/octet-stream" });
-    res.end(data);
-  } catch { res.writeHead(404); res.end(); }
-});
-await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const URL_ = "file://" + WWW + "/index.html";  // как в APK (file:///android_asset/index.html)
 const browser = await puppeteer.launch({
   executablePath: await chromium.executablePath(), headless: true,
   args: [...chromium.args.filter((a) => a !== "--single-process"), "--no-sandbox",
+    "--allow-file-access-from-files", "--allow-file-access",
     "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio",
     "--autoplay-policy=no-user-gesture-required"],
   defaultViewport: { width: 900, height: 430, isMobile: true, hasTouch: true },
@@ -28,7 +19,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const page = await browser.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e).slice(0, 300)));
-await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: "domcontentloaded", timeout: 90000 });
+await page.goto(URL_, { waitUntil: "domcontentloaded", timeout: 90000 });
 await sleep(7000);
 
 const A = [];
@@ -45,6 +36,8 @@ ok("автовоз в CARS", cars.some((c) => c[0] == "avtovoz"), JSON.stringify
 ok("тайл меню", await ev(() => !!document.getElementById("tekb31")));
 ok("плавающая кнопка", await ev(() => !!document.getElementById("ekb31f")));
 ok("нет pageerror при загрузке", errors.length == 0, errors[0] || "");
+ok("snd.bin загружен через XHR (file://)", await ev(() => !!(window.SND_BIN && window.SND_BIN.byteLength > 8000000)),
+  String(await ev(() => window.SND_BIN && window.SND_BIN.byteLength || 0)));
 
 // --- 2. Панель, вкладки ---
 await ev(() => EKB31.open());
@@ -89,7 +82,7 @@ await sleep(2600); // точка 0 стоит прямо на машине — d
 sj = await S();
 ok("точка 1 принята", sj.job && sj.job.i >= 1, JSON.stringify(sj.job));
 await ev(() => { const j = EKB31._job(); if (j) { j.pts[1] = EKB31.state().p; j.pts[2] = EKB31.state().p; } });
-await sleep(3600); // dwell 1.2 c на каждую из двух точек
+await sleep(5600); // dwell 1.2 c на каждую из двух точек
 sj = await S();
 ok("работа завершена", sj.job === null && sj.jobs >= 1, JSON.stringify({ job: sj.job, jobs: sj.jobs }));
 ok("деньги пришли", sj.mon >= mon0 + 12000, `+${sj.mon - mon0} ₽`);
@@ -105,7 +98,7 @@ await sleep(2600);
 se = await S();
 ok("точка 1 сдана", se.ex && se.ex.i >= 1, JSON.stringify(se.ex));
 await ev(() => { const x = EKB31._ex(); x.pts[1] = EKB31.state().p; x.pts[2] = EKB31.state().p; });
-await sleep(3600);
+await sleep(5600);
 se = await S();
 ok("экзамен сдан", se.ex === null && se.licP, JSON.stringify({ ex: se.ex, licP: se.licP }));
 
@@ -147,5 +140,5 @@ await ev(() => EKB31.close());
 // --- 10. Панель не мешает игре ---
 ok("нет pageerror в конце", errors.length == 0, errors[0] || "");
 console.log("\nИТОГ:", A.filter((x) => !x[1]).length + " провалов из " + A.length);
-await browser.close(); server.close();
+await browser.close();
 process.exit(A.some((x) => !x[1]) ? 1 : 0);

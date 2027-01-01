@@ -34,6 +34,36 @@ Release-подпись по умолчанию — локальный debug-кл
 для Google Play задайте свой keystore в `android/app/build.gradle`.
 Приложение Landscape, fullscreen, без системных панелей; «назад» = Esc.
 
+## BeamNG.drive 31.5 (ДОП) — отдельная мобильная игра (`com.bimka.dop`)
+
+В репозитории лежит и вторая игра — «Бимка 31.5 Ultimate Crash Update»
+(пакет `com.bimka.dop`, имя на иконке — **BeamNG.drive 31.5 (ДОП)**):
+
+| Что | Где |
+|---|---|
+| Исходник игры (один html + звуковой архив) | `bimka/www/index.html`, `bimka/www/snd.bin` |
+| Android-обвязка (WebView-Bridge, манифест, иконки) | `android-bimka/` |
+| Готовый APK | `release/BeamNG.drive-31.5-DOP.apk` |
+| Копия APK под именем `.png` | `release/BeamNG.drive-31.5-DOP.png` (скачать и переименовать в `.apk`) |
+| Смоук-тест игры в headless Chromium | `node scripts/test_bimka.mjs` |
+
+Пересборка APK — без Android SDK, на чистом Python (`pip install cryptography`):
+
+```bash
+python3 scripts/make_bimka_apk.py          # → release/BeamNG.drive-31.5-DOP.apk (+ .png копия)
+python3 scripts/make_bimka_apk.py --verify release/BeamNG.drive-31.5-DOP.apk
+```
+
+Скрипт сам подписывает APK: v1 (JAR) **и** APK Signature Scheme v2 (обязательна
+для targetSdk 34 — без неё Android 11+ откажется ставить файл; именно сломанная
+v2-подпись была причиной «не устанавливается / показывает код» у ранней сборки).
+`resources.arsc` кладётся в zip без сжатия и выровнена на 4 байта. Ключ —
+`release/.tools/bimka.p12` (генерируется при первой сборке); пересобранные APK
+ставятся поверх прежних. Проверка подписи: `openssl smime -verify -inform DER`
+для v1 и встроенный верификатор v2 в самом скрипте.
+
+## Управление
+
 Файл не подписан цифровой подписью — SmartScreen может показать предупреждение:
 «Подробнее» → «Выполнить в любом случае».
 

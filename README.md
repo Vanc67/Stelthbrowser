@@ -34,7 +34,7 @@ Release-подпись по умолчанию — локальный debug-кл
 для Google Play задайте свой keystore в `android/app/build.gradle`.
 Приложение Landscape, fullscreen, без системных панелей; «назад» = Esc.
 
-## BeamNG.drive 31.5 (ДОП) — отдельная мобильная игра (`com.bimka.dop`)
+## BeamNG.drive 31.5 (ДОП) — отдельная мобильная игра (`com.bimka.dop31`)
 
 В репозитории лежит и вторая игра — «Бимка 31.5 Ultimate Crash Update»
 (пакет `com.bimka.dop31` — отдельное приложение, ставится рядом с оригиналом без конфликта подписи; имя на иконке — **BeamNG.drive 31.5 (ДОП)**):

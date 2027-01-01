@@ -205,14 +205,14 @@ def collect_entries():
 MANIFEST_SRC = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bimka.dop31"
-    android:versionCode="3165"
-    android:versionName="33.0">
+    android:versionCode="3166"
+    android:versionName="34.0">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <application
-        android:label="BeamNG.drive 33.0 (ДОП)"
+        android:label="BeamNG.drive 34.0 (ДОП)"
         android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
         android:hardwareAccelerated="true"
@@ -221,7 +221,7 @@ MANIFEST_SRC = """<?xml version="1.0" encoding="utf-8"?>
         android:usesCleartextTraffic="false">
         <activity
             android:name="com.bimka.dop.MainActivity"
-            android:label="BeamNG.drive 33.0 (ДОП)"
+            android:label="BeamNG.drive 34.0 (ДОП)"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
@@ -264,7 +264,7 @@ def rebuild_manifest():
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             open(dst, "wb").write(z.read(n))
     shutil.rmtree(w, ignore_errors=True)
-    print("манифест пересобран: versionCode 3165, versionName 33.0")
+    print("манифест пересобран: versionCode 3166, versionName 34.0")
 
 
 def build_final(apk_path=APK):

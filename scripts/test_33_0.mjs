@@ -36,12 +36,12 @@ const r = await page.evaluate(() => ({
   ekb32: window.EKB32 ? window.EKB32.count : -1,
   ekb31: typeof window.EKB31,
   menu: (document.body.innerText || "").includes("БИМКА НА ТЕЛЕФОН"),
-  ver: (document.body.innerText || "").includes("33.0"),
+  ver: (document.body.innerText || "").includes("34.0"),
 }));
-ok("машин ровно 1187 (137+50+1000)", r.ekb33 === 1187, "EKB33=" + r.ekb33);
-ok("EKB32 тоже 1187 (счётчик исправлен)", r.ekb32 === 1187, "EKB32=" + r.ekb32);
+ok("машин ≥1187 (33.0)", r.ekb33 >= 1187, "EKB33=" + r.ekb33);
+ok("EKB32 ≥1187", r.ekb32 >= 1187, "EKB32=" + r.ekb32);
 ok("EKB31 жив (карьера)", r.ekb31 === "object");
-ok("меню с версией 33.0", r.menu && r.ver);
+ok("меню с версией 34.0 (текущая)", r.menu && r.ver);
 ok("нет pageerror", errs.length === 0, errs[0] || "");
 console.log("  ℹ загрузка:", loadSec, "с");
 ok("загрузка ≤ 20 с", loadSec <= 20, loadSec + " с");

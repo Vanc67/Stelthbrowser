@@ -43,15 +43,15 @@ Release-подпись по умолчанию — локальный debug-кл
 |---|---|
 | Исходник игры (один html + звуковой архив) | `bimka/www/index.html`, `bimka/www/snd.bin` |
 | Android-обвязка (WebView-Bridge, манифест, иконки) | `android-bimka/` |
-| Готовый APK | `release/BeamNG.drive-31.5-DOP.apk` |
-| Копия APK под именем `.png` | `release/BeamNG.drive-31.5-DOP.png` (скачать и переименовать в `.apk`) |
+| Готовый APK | `release/BeamNG.drive-31.6-DOP.apk` |
+| Копия APK под именем `.png` | `release/BeamNG.drive-31.6-DOP.png` (скачать и переименовать в `.apk`) |
 | Смоук-тест игры в headless Chromium | `node scripts/test_bimka.mjs` |
 
 Пересборка APK — без Android SDK, на чистом Python (`pip install cryptography`):
 
 ```bash
 python3 scripts/make_bimka_apk.py          # → release/BeamNG.drive-31.5-DOP.apk (+ .png копия)
-python3 scripts/make_bimka_apk.py --verify release/BeamNG.drive-31.5-DOP.apk
+python3 scripts/make_bimka_apk.py --verify release/BeamNG.drive-31.6-DOP.apk
 ```
 
 Скрипт сам подписывает APK: v1 (JAR) **и** APK Signature Scheme v2 (обязательна
@@ -103,3 +103,23 @@ python3 scripts/rebuild_globals.py   # graph.bin + pois.bin + height.bin + чи�
 Иконки (PWA + Android): `python3 scripts/make_icons.py` (нужен Pillow).
 
 Данные карты © участники OpenStreetMap (ODbL). Рельеф: Terrain Tiles (SRTM).
+
+## Обновление 31.6 — «Карьера · ПДД · ОСАГО»
+
+Патчер `scripts/patch_31_6.py` добавляет в игру (автотест `scripts/test_31_6.mjs`, 28 проверок):
+
+- **Профессии**: курьер, таксист, дальнобойщик, автобусник, эвакуаторщик — точки на дорогах,
+  оплата 12–95 тыс. ₽ за смену, деньги через игровой `earn`/`pay`;
+- **Экзамен на права по ПДД**: теория (18 вопросов, перемешиваются, ≤2 ошибок) + практика
+  (3 контрольные точки без превышений); без прав работы закрыты;
+- **Штрафы за скорость**: лимиты по ширине дороги (60/90 км/ч), случайные посты ГИБДД каждые ~25 с,
+  красная вспышка и сообщение «⚠ Штраф … — превышение …»;
+- **ОСАГО**: 30 000 ₽ на 2 дня, без полиса штрафы ×2;
+- **Карта жизни**: кошелёк, уровень (3 работы = +1), стаж вождения, история штрафов,
+  заработок и 8 достижений;
+- **Новая машина «Автовоз «Гигант»»** (4.9 млн ₽, 470 л.с.) — клон фуры под перевозку машин;
+- кнопка **«31.6»** в левом верхнем углу + тайл «Карьера 31.6» в меню;
+- версия на загрузочном экране — 31.6, APK: versionName 31.6, versionCode 3161.
+
+Все данные — в `localStorage.vmyatina1` → `SAVE.ekb31`; API мода: `window.EKB31`.
+Живая веб-версия обновляется тем же файлом (`bimka/www/index.html`).

@@ -33,7 +33,7 @@ WRAPPER = os.path.join(ROOT, "android-bimka")
 WWW = os.path.join(ROOT, "bimka", "www")
 OUT = os.path.join(ROOT, "release")
 TOOLS = os.path.join(OUT, ".tools")
-APK = os.path.join(OUT, "BeamNG.drive-31.5-DOP.apk")
+APK = os.path.join(OUT, "BeamNG.drive-31.6-DOP.apk")
 KEYSTORE = os.path.join(TOOLS, "bimka.p12")
 STOREPASS = "bimka"
 CHUNK = 1 << 20
@@ -358,6 +358,6 @@ if __name__ == "__main__":
         sys.exit(0 if verify(sys.argv[2]) else 1)
     p = build_final()
     verify(p)
-    png = os.path.join(OUT, "BeamNG.drive-31.5-DOP.png")
+    png = os.path.join(OUT, "BeamNG.drive-31.6-DOP.png")
     shutil.copyfile(p, png)
     print("копия для переименования:", png)

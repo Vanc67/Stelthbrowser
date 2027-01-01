@@ -25,7 +25,9 @@ __pycache__/
 !release/BeamNG.drive-31.6-DOP.apk
 !release/BeamNG-31.6.2-DOP.apk
 !release/BeamNG-32.0-DOP.apk
+!release/BeamNG-33.0-DOP.apk
 !release/Bimka-32.0-single.zip
+!release/Bimka-33.0-single.zip
 # Ключ подписи храним в git — иначе каждая пересборка в новой среде меняет подпись,
 # и Android заставляет удалять старую версию перед обновлением
 !release/.tools/

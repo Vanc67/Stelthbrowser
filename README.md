@@ -138,3 +138,20 @@ python3 scripts/rebuild_globals.py   # graph.bin + pois.bin + height.bin + чи�
 - **оптимизация для телефонов**: на мобильных при первом запуске — облегчённые
   настройки DOP (рендер 80%, без травы/теней/лучей/SSR/AO/bloom, трафик 60%);
 - версия 32.0 на загрузке и в меню; APK: versionCode 3164, versionName 32.0.
+
+## Обновление 33.0 — «+1000 машин: иномарки мира»
+
+Патчер `scripts/patch_33_0.py` (автотест `scripts/test_33_0.mjs`, 15/15 ✓):
+
+- **+1000 машин** (всего 1187): 25 брендов × 5 моделей × 8 комплектаций —
+  Toyota, Nissan, Honda, Mazda, Mitsubishi, Subaru, Suzuki, Lexus, Hyundai, Kia,
+  BMW, Mercedes, Audi, VW, Opel, Porsche, Škoda, Peugeot, Renault, Citroën, Fiat,
+  Alfa Romeo, Volvo, Ford, Chevrolet. От BMW E30 и Toyota Corolla 1985 до
+  Land Cruiser 200, Camaro, Mustang, Stinger и Solaris 2026 — кузова параметрические
+  (седан/хэтч/купе/кабриолет/внедорожник/кроссовер/фургон), у каждой комплектации
+  своя мощность и цена, машина до 1995 года помечена ретро;
+- бренды номерных знаков: японцы/корейцы → Hiro, немцы → Vega, Škoda → Nord,
+  франко-итало-шведы → Corvo, американцы → Rino;
+- исправлен счётчик `EKB32` (был до пака — показывал базу), теперь оба счётчика
+  `EKB32`/`EKB33` = 1187; лента машин в меню лениво рендерит превью — загрузка 11.5 с;
+- версия 33.0 на загрузке и в меню; APK: versionCode 3165, versionName 33.0.

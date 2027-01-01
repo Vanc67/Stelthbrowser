@@ -6,7 +6,7 @@
 file://, http:// — поэтому его можно открыть без всякого APK.
 
 Запуск:  python3 scripts/make_single_html.py
-Выход:   release/Bimka-32.0-single.html
+Выход:   release/Bimka-33.0-single.html
 """
 import base64
 import os
@@ -14,7 +14,7 @@ import os
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 HTML = os.path.join(ROOT, "bimka", "www", "index.html")
 SND = os.path.join(ROOT, "bimka", "www", "snd.bin")
-OUT = os.path.join(ROOT, "release", "Bimka-32.0-single.html")
+OUT = os.path.join(ROOT, "release", "Bimka-33.0-single.html")
 
 
 def main():

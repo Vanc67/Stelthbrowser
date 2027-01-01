@@ -155,3 +155,25 @@ python3 scripts/rebuild_globals.py   # graph.bin + pois.bin + height.bin + чи�
 - исправлен счётчик `EKB32` (был до пака — показывал базу), теперь оба счётчика
   `EKB32`/`EKB33` = 1187; лента машин в меню лениво рендерит превью — загрузка 11.5 с;
 - версия 33.0 на загрузке и в меню; APK: versionCode 3165, versionName 33.0.
+
+## Обновление 34.0 — «+10000 машин: от ретро до гиперкаров»
+
+Патчер `scripts/patch_34_0.py` (автотест `scripts/test_34_0.mjs`, 18/18 ✓):
+
+- **+10000 машин** (всего 11187): 100 линий × 5 моделей × 20 комплектаций.
+  Ретро: Trabant 601, Wartburg 353, VW Retro (Golf Mk1/Mk2 GTI, Käfer, T1 Bulli),
+  DKW, NSU, Datsun 510/260Z, Borgward Isabella, Москвич 403/2141, ГАЗ-М20
+  «Победа», ГАЗ-13 «Чайка», Citroën DS/2CV, Tatra 603/77;
+  спорт: Ferrari (Testarossa, F40, Enzo, SF90), Lamborghini (Miura, Countach,
+  Diablo, Urus), McLaren (F1, P1, 720S, Senna), Porsche Classic (930, 928, 356),
+  Bugatti (EB110, Veyron, Chiron, Bolide), Koenigsegg, Pagani, Rimac Nevera,
+  Toyota Supra, Nissan GT-R R32–R34, BMW M/Alpina/RUF, Mercedes AMG и «Крыло
+  чайки», Jaguar, Aston Martin, Rolls-Royce, Bentley, Lotus, TVR; Америка:
+  Dodge (Charger, Viper, Demon), Corvette C3–C7, Ford GT40/Bronco, Jeep, Tesla,
+  Hummer; а также Lancia Delta, Mini, Land Rover, SEAT, Saab, Daewoo, SsangYong,
+  грузовики Scania/Iveco/DAF/Tatra 815 и микро-кар Aixam;
+- каждая комплектация: год (1927–2026), мощность и цена растут по спецификации,
+  машины до 1995 года — ретро; лента меню строится через DocumentFragment
+  (11 тыс. кнопок за раз); V()-клоны с кэшем базовых архетипов;
+- счётчики EKB32/EKB33/EKB34 = 11187; версия 34.0 на загрузке и в меню;
+- APK: versionCode 3166, versionName 34.0.

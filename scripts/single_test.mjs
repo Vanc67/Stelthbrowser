@@ -10,7 +10,7 @@ const browser = await puppeteer.launch({
 const page = await browser.newPage();
 const errs = [];
 page.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
-await page.goto("file://" + new URL("../release/Bimka-33.0-single.html", import.meta.url).pathname, { waitUntil: "domcontentloaded", timeout: 120000 });
+await page.goto("file://" + new URL("../release/Bimka-34.0-single.html", import.meta.url).pathname, { waitUntil: "domcontentloaded", timeout: 120000 });
 await new Promise(r => setTimeout(r, 12000));
 const r = await page.evaluate(() => ({
   ekb: typeof window.EKB31,

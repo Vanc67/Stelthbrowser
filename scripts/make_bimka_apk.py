@@ -114,11 +114,18 @@ def _lp(b: bytes) -> bytes:
 
 
 def chunked_digest(*sections: bytes) -> bytes:
-    h = hashlib.sha256()
+    """Двухуровневый CHUNKED_SHA256 (как в AOSP ApkSigningBlockUtils.computeOneMbChunkHeader):
+    дайджест каждого ≤1 МБ куска (0xa5 + u32len + chunk), затем
+    sha256(0x5a + u32(кол-во кусков) + конкатенация дайджестов)."""
+    chunk_digests = []
     for sec in sections:
         for i in range(0, len(sec), CHUNK):
             c = sec[i:i + CHUNK]
+            h = hashlib.sha256()
             h.update(b"\xa5" + struct.pack("<I", len(c)) + c)
+            chunk_digests.append(h.digest())
+    h = hashlib.sha256()
+    h.update(b"\x5a" + struct.pack("<I", len(chunk_digests)) + b"".join(chunk_digests))
     return h.digest()
 
 
